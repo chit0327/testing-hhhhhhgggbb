@@ -139,6 +139,11 @@ export async function probeVideo(file) {
       const d = ss.map((x) => x.duration).filter((x) => x > 0).sort((a, b) => a - b)[ss.length >> 1];
       const f = d ? snapFps(ss[0].timescale / d) : 0;
       if (f > 1 && f <= 240) { if (info.fpsMeasured && Math.abs(f - info.fps) > 0.05) info.fpsPlayback = info.fps; info.fps = f; info.fpsMeasured = true; info.fpsSource = 'container'; }
+      // the picture's own length: <video>.duration is the longest track, so a clip whose sound runs on after the picture
+      // made the export repeat the last picture to the end (a freeze); the export now ends with the picture (the sound
+      // is cut there too)
+      const t0 = Math.min(...ss.map((x) => x.cts)), t1 = Math.max(...ss.map((x) => x.cts + (x.duration || d))), vd = (t1 - t0) / ss[0].timescale; // (a last frame without a duration counts as a normal one)
+      if (vd > 0 && vd < info.duration - 0.5 / info.fps) { info.containerDuration = info.duration; info.duration = vd; }
     }
   } catch { /* not MP4 / MOV: keep the measured rate */ }
   if (!info.fpsSource) info.fpsSource = info.fpsMeasured ? 'playback' : 'default';
@@ -210,6 +215,12 @@ function meanDiff(a, b) { // mean |a − b| over a sample of RGB values (a decod
   let sum = 0, n = 0;
   for (let i = 0; i < a.length; i += 4 * 97) { sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); n += 3; }
   return n ? sum / n : 0;
+}
+/** A fingerprint of a frame (a sample of its pixels): equal fingerprints = the same picture. */
+export function frameSig(d) {
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4 * 61) { h = Math.imul(h ^ d[i], 16777619); h = Math.imul(h ^ d[i + 1], 16777619); h = Math.imul(h ^ d[i + 2], 16777619); }
+  return h >>> 0;
 }
 function isBlank(d) { // every sampled pixel black (or fully transparent): the frame was not decoded yet
   for (let i = 0; i < d.length; i += 4 * 97) if (d[i] > 3 || d[i + 1] > 3 || d[i + 2] > 3) return false;
@@ -393,7 +404,8 @@ export async function processVideo({ engine, meta, intentJson, look, needsSeg, s
   const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: timescaleFor(fps) }, fastStart: 'in-memory', // (the muxer's frameRate is the track timescale)
     ...(audio.track ? { audio: { codec: 'aac', numberOfChannels: audio.track.numberOfChannels, sampleRate: audio.track.sampleRate } } : {}) });
   let encErr = null;
-  const encoder = new VideoEncoder({ output: (chunk, md) => muxer.addVideoChunk(chunk, md), error: (e) => { encErr = e; } });
+  let encoded = 0; // chunks out of the encoder (an encoder that drops frames shows here: checked at the end)
+  const encoder = new VideoEncoder({ output: (chunk, md) => { encoded++; muxer.addVideoChunk(chunk, md); }, error: (e) => { encErr = e; } });
   encoder.configure(cfg);
   const jobId = `job${Date.now().toString(36)}`;
   onStage('準備調色…');
@@ -423,6 +435,7 @@ export async function processVideo({ engine, meta, intentJson, look, needsSeg, s
     onProgress && onProgress({ done, total: n, elapsed: (now() - t0) / 1000, preview: job.i % 10 === 0 ? r.imageData : null });
   };
   let lastDepP = null; timing.depthEvery = depthEvery;
+  let lastSig = null, sameRun = 0;
   try {
     for (let i = 0; i < n; i++) {
       if (isCancelled && isCancelled()) throw new Error('已取消');
@@ -450,6 +463,22 @@ export async function processVideo({ engine, meta, intentJson, look, needsSeg, s
         if (!timing.decoderCheck.ok) { try { stream.close(); } catch { /* closed */ } stream = null; img = seekImg; }
       }
       if (!img) img = await withTimeout(grabFrame(meta.video, t, w, h, canvas), 60000, `讀取第 ${i + 1} 格影像超過 60 秒沒有回應`);
+      // the same picture again and again: a camera clip never repeats exactly (sensor noise), so a run of identical
+      // frames is a reading that got stuck (an iPad exported a 4K HEVC camera clip, C131, with its last 1.8 s frozen while the original moves to the end). Checked by reading the
+      // frame the other way (the decoder → seeking; seeking → wake the <video> with a moment of play, then seek again);
+      // a picture that really is still (a title card) stays as it is and is only counted
+      const sg = frameSig(img.data);
+      sameRun = sg === lastSig ? sameRun + 1 : 0; lastSig = sg;
+      if ((sameRun === 1 || (sameRun > 1 && sameRun % 12 === 0)) && !(meta.video instanceof PhotoSet)) { // (a still shot: checked again only now and then)
+        if (!stream) await primeVideo(meta.video);
+        const again = await withTimeout(grabFrame(meta.video, t + (stream ? 0 : 1e-3), w, h, canvas), 60000, `讀取第 ${i + 1} 格影像超過 60 秒沒有回應`);
+        if (frameSig(again.data) !== sg) {
+          timing.stuckReads = (timing.stuckReads || 0) + 1;
+          if (stream) { timing.decoderFallback = timing.decoderFallback || { at: i, message: '解碼器一直給同一格畫面' }; onStage(`解碼器重複同一格，改用逐格讀取（第 ${i + 1} / ${n} 格）…`); try { stream.close(); } catch { /* closed */ } stream = null; }
+          img = again; lastSig = frameSig(img.data); sameRun = 0;
+        } else if (sameRun === 2) timing.stillRuns = (timing.stillRuns || 0) + 1;
+      }
+      if (sameRun >= 2) timing.stillFrames = (timing.stillFrames || 0) + 1; // (one repeated frame is normal: a 24 → 30 fps clip repeats one in five)
       timing.grab += now() - tt;
       let segP = Promise.resolve(null);
       if (needsSeg) {
@@ -487,6 +516,8 @@ export async function processVideo({ engine, meta, intentJson, look, needsSeg, s
     timing.total = now() - t0;
     timing.seekTimeouts = seekStats.timeouts - seekT0; // 'seeked' that never came and was asked for again
     if (encErr) throw encErr;
+    timing.encoded = encoded;
+    if (encoded < n) timing.encoderDropped = n - encoded;
     if (audio.track) audio.written = muxAudio(muxer, audio, (n * 1e6) / fps);
     muxer.finalize();
   } finally {

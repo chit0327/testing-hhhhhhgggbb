@@ -2630,7 +2630,12 @@ function timeText(t, frames) {
   const st = Object.entries(t.worker || {}).filter(([, v]) => v / frames >= 1).map(([k, v]) => `${STAGE_NAMES[k] || k} ${per(v)}`);
   parts.push(`調色引擎 ${per(t.render)} ms${st.length ? `（${st.join('、')}）` : ''}`);
   parts.push(`等待調色完成 ${per(t.wait)} ms`, `編碼 ${per(t.encode)} ms`);
-  return `每格時間：實際每格 ${per(t.total)} ms；其中${parts.join('、')}（AI 步驟與讀取同時進行，所以加起來會多於實際時間）。`;
+  // reading problems found and handled, or left: said plainly (a frozen stretch must not pass as a good export)
+  const warn = [];
+  if (t.stuckReads) warn.push(`讀取原片時有 ${t.stuckReads} 次一直得到同一格畫面，已改用另一種方法重新讀取`);
+  if (t.stillFrames) warn.push(`有 ${t.stillFrames} 格與前一格完全相同（重新讀取後仍然相同）：如果原片這裏是有動作的，代表讀取出錯，請重新整理頁面再匯出一次`);
+  if (t.encoderDropped) warn.push(`編碼器少輸出了 ${t.encoderDropped} 格（影片會在那裏跳一下）`);
+  return `${warn.length ? `注意：${warn.join('；')}。` : ''}每格時間：實際每格 ${per(t.total)} ms；其中${parts.join('、')}（AI 步驟與讀取同時進行，所以加起來會多於實際時間）。`;
 }
 function gradeText(g) {
   if (!g || !g.mode) return '';

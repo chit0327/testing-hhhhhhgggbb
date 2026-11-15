@@ -40,10 +40,15 @@ export async function openFrameStream(blob, src, { lookahead = LOOKAHEAD } = {})
   const config = { codec: track.codec, codedWidth: track.video.width, codedHeight: track.video.height, ...(description ? { description } : {}), optimizeForLatency: false };
   try { const s = await VideoDecoder.isConfigSupported(config); if (!s.supported) return null; } catch { return null; }
   const origin = Math.min(...samples.map((s) => s.cts)) / track.timescale; // media time 0 = first presented frame
-  const ready = []; // decoded frames, presentation order
+  const ready = []; // decoded frames, presentation order (kept sorted: a decoder that hands them out of order must not hide a frame)
+  // the presentation time of every frame, sorted: frameAt checks that the picture it returns is the one the file shows
+  // at t. On an iPad a 4K HEVC camera clip came out frozen for its last 1.8 s: a picture that is not the expected one
+  // (a frame the decoder dropped, a wrong time) now raises an error, and the caller reads the rest by seeking instead
+  const pts = samples.map((s) => Math.round(((s.cts / s.timescale) - origin) * 1e6)).sort((a, b) => a - b);
+  const expectedAt = (us) => { let lo = 0, hi = pts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pts[m] <= us) lo = m; else hi = m - 1; } return pts[lo]; };
   let waiting = null, error = null, fed = 0, flushed = false, done = false; // done: flush finished, every frame delivered
   const decoder = new VideoDecoder({
-    output: (f) => { ready.push(f); wake(); },
+    output: (f) => { let k = ready.length; while (k > 0 && ready[k - 1].timestamp > f.timestamp) k--; ready.splice(k, 0, f); wake(); },
     error: (e) => { error = e; wake(); },
   });
   decoder.configure(config);
@@ -64,6 +69,7 @@ export async function openFrameStream(blob, src, { lookahead = LOOKAHEAD } = {})
   const wake = () => { if (waiting) { const w = waiting; waiting = null; w(); } };
   // (the decode queue being empty does not mean every frame is out: the decoder holds the last few for reordering until the flush ends)
   const more = () => new Promise((res) => { waiting = res; feed(); if (done || error) setTimeout(res, 0); });
+  let stuckImg = null; // (test hook only)
   let last = null; // the frame currently "on screen" (kept until a later one is needed)
   return {
     codec: track.codec,
@@ -78,9 +84,15 @@ export async function openFrameStream(blob, src, { lookahead = LOOKAHEAD } = {})
       }
       feed();
       if (!last) throw new Error('解碼器沒有輸出畫面');
+      const want = expectedAt(us);
+      if (window.__decodeWrongAt !== undefined && us >= window.__decodeWrongAt * 1e6) throw new Error('解碼器給的畫面時間不對（測試）');
+      if (window.__decodeStuckAt === undefined && Math.abs(last.timestamp - want) > 2000) throw new Error(`解碼器給的畫面時間不對（要 ${(want / 1e6).toFixed(3)} 秒，給了 ${(last.timestamp / 1e6).toFixed(3)} 秒）`);
+      if (window.__decodeStuckAt !== undefined && us >= window.__decodeStuckAt * 1e6 && stuckImg) return new ImageData(new Uint8ClampedArray(stuckImg.data), w, h); // (test: a decoder stuck on one picture)
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(last, 0, 0, w, h);
-      return ctx.getImageData(0, 0, w, h);
+      const img = ctx.getImageData(0, 0, w, h);
+      if (window.__decodeStuckAt !== undefined) stuckImg = new ImageData(new Uint8ClampedArray(img.data), w, h); // (test hook: its own copy — the frame's pixels are handed to the render worker)
+      return img;
     },
     close() { if (last) last.close(); for (const f of ready) f.close(); ready.length = 0; if (decoder.state !== 'closed') decoder.close(); },
   };
