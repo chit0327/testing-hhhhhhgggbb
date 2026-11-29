@@ -8,6 +8,8 @@
 // the blurred area — no halo of the subject around its outline.
 import { S2L, l2sFast, srgbToOklab } from './color.js';
 import { rollOff } from './render.js';
+import { apertureRows } from './aperture.js';
+import { lightCount } from './lights.js';
 
 export const BLUR_TYPES = ['gauss', 'bokeh', 'motion'];
 /** edge softness 0..1 → feather radius in mask-grid cells (384 wide): 0 ≈ a crisp edge, 1 ≈ 6 % of the frame width */
@@ -309,10 +311,10 @@ function gaussBlur(buf, w, h, sigma) {
   for (let k = 0; k < 3; k++) { boxPass(buf, tmp, w, h, r, true, 4); boxPass(tmp, buf, w, h, r, false, 4); }
   return buf;
 }
-function discBlur(buf, w, h, R) { // round aperture: sum of row chords via per-row prefix sums
+function discBlur(buf, w, h, R, blades = 0) { // the aperture (round, or 光圈葉片 polygon): sum of row chords via per-row prefix sums
   const P = new Float32Array((w + 1) * h * 4), out = new Float32Array(buf.length), r = Math.max(1, Math.round(R));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) P[(y * (w + 1) + x + 1) * 4 + c] = P[(y * (w + 1) + x) * 4 + c] + buf[(y * w + x) * 4 + c];
-  const chord = []; for (let dy = -r; dy <= r; dy++) chord.push([dy, Math.floor(Math.sqrt(Math.max(0, (r + 0.5) ** 2 - dy * dy)))]);
+  const chord = apertureRows(r, blades);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
     for (const [dy, c] of chord) {
@@ -346,7 +348,8 @@ export const blurRadius = (type, amount, side) => (type === 'motion' ? 0.12 : ty
 
 /**
  * Blur the selected part of an RGBA frame in place. mask: {data 0..1, w, h} (any grid, resampled bilinearly).
- * cfg: {type 'gauss'|'bokeh'|'motion', amount 0..1, angle (motion, degrees), bokehGlow / bokehRange 0..1 (bokeh: how
+ * cfg: {type 'gauss'|'bokeh'|'motion', amount 0..1, angle (motion, degrees), bokehBlades (bokeh: 光圈葉片, 0 round or
+ * 5–9, aperture.js), bokehCount (bokeh: 光斑數量 0..1, 0.5 = as decided by 光斑範圍; lights.js), bokehGlow / bokehRange 0..1 (bokeh: how
  * bright the light discs are, and how dim a highlight may be and still open into a disc; 0.5 / 0.5 = the original fixed
  * values: boost ×(1 + 5·s), s = smoothstep from linear luminance 0.5 to 1)}. Work happens in linear light on a
  * grid of ≤ ~480 px (blurred content has no fine detail), composited back at full resolution.
@@ -366,6 +369,16 @@ export function applyBlur(img, w, h, mask, cfg) {
   const gain = 10 * num01(cfg.bokehGlow, 0.5), lo = 0.8 - 0.6 * num01(cfg.bokehRange, 0.5);
   const M = mask.data, mw = mask.w, mh = mask.h;
   const maskAt = (x, y) => bil(M, mw, mh, Math.min(mw - 1.001, Math.max(0, (x + 0.5) * mw / w - 0.5)), Math.min(mh - 1.001, Math.max(0, (y + 0.5) * mh / h - 0.5)));
+  // 光斑數量 (lights.js; bokeh, count ≠ 0.5): which lights to add or drop, decided on a grid of ≤ ~480 px from the
+  // frame's luminance; per pixel the light weight is then max(its own, added) or its own × kept
+  let LC = null, lf = 1, lw = 0;
+  if (type === 'bokeh' && gain && Number.isFinite(cfg.bokehCount) && Math.abs(cfg.bokehCount - 0.5) > 1e-6) {
+    lf = Math.max(1, Math.round(Math.max(w, h) / 480)); lw = Math.ceil(w / lf); const lh = Math.ceil(h / lf);
+    const Yc = new Float32Array(lw * lh), nc = new Float32Array(lw * lh);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y * w + x) * 4, q = Math.floor(y / lf) * lw + Math.floor(x / lf); Yc[q] += 0.2126 * S2L[img[p]] + 0.7152 * S2L[img[p + 1]] + 0.0722 * S2L[img[p + 2]]; nc[q]++; }
+    const base = new Float32Array(lw * lh); for (let q = 0; q < Yc.length; q++) { Yc[q] /= nc[q] || 1; base[q] = smooth(lo, 1, Yc[q]); }
+    LC = lightCount(Yc, lw, lh, base, lo, cfg.bokehCount);
+  }
   // working buffer: [r·m, g·m, b·m, m] in linear light (bokeh: highlights boosted so bright points open into discs)
   let buf = new Float32Array(sw * sh * 4); const cnt = new Float32Array(sw * sh);
   let any = false;
@@ -373,13 +386,17 @@ export function applyBlur(img, w, h, mask, cfg) {
     const p = (y * w + x) * 4, q = (Math.floor(y / f) * sw + Math.floor(x / f)), m = maskAt(x, y);
     if (m > 0.002) any = true;
     let r = S2L[img[p]], g = S2L[img[p + 1]], b = S2L[img[p + 2]];
-    if (type === 'bokeh') { const k = 1 + gain * smooth(lo, 1, 0.2126 * r + 0.7152 * g + 0.0722 * b); r *= k; g *= k; b *= k; }
+    if (type === 'bokeh') {
+      let lw8 = smooth(lo, 1, 0.2126 * r + 0.7152 * g + 0.0722 * b);
+      if (LC) { const c = Math.floor(y / lf) * lw + Math.floor(x / lf); lw8 = LC.extra ? Math.max(lw8, LC.extra[c]) : lw8 * LC.keep[c]; }
+      const k = 1 + gain * lw8; r *= k; g *= k; b *= k;
+    }
     buf[4 * q] += r * m; buf[4 * q + 1] += g * m; buf[4 * q + 2] += b * m; buf[4 * q + 3] += m; cnt[q]++;
   }
   if (!any) return img;
   for (let q = 0; q < sw * sh; q++) for (let c = 0; c < 4; c++) buf[4 * q + c] /= cnt[q] || 1;
   const R = blurRadius(type, amount, Math.max(sw, sh));
-  buf = type === 'gauss' ? gaussBlur(buf, sw, sh, R) : type === 'bokeh' ? discBlur(buf, sw, sh, R) : lineBlur(buf, sw, sh, R, cfg.angle || 0);
+  buf = type === 'gauss' ? gaussBlur(buf, sw, sh, R) : type === 'bokeh' ? discBlur(buf, sw, sh, R, cfg.bokehBlades) : lineBlur(buf, sw, sh, R, cfg.angle || 0);
   for (let q = 0; q < sw * sh; q++) { const m = buf[4 * q + 3]; if (m > 1e-6) for (let c = 0; c < 3; c++) buf[4 * q + c] /= m; }
   // composite: sharp ↔ blurred by the mask, in linear light
   const lin = [0, 0, 0];

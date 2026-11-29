@@ -906,7 +906,7 @@ $('adjSuggest').onclick = async () => { await S.grade.ready; applyAutoLook(S.can
 // anchor: brush, eraser, lasso), kept in the anchor's coordinates. On other frames the layer is placed with the
 // camera motion from that frame to the anchor (the worker does the same for every exported frame).
 // angle: degrees counter-clockwise, 0 = →, 90 = ↑ (as people read a direction); feather: edge softness 0..1
-const BLUR_DEFAULT = { on: false, ai: true, invert: false, type: 'gauss', amount: 0.5, angle: 0, feather: 0.04, bokehGlow: 0.5, bokehRange: 0.5, selId: null };
+const BLUR_DEFAULT = { on: false, ai: true, invert: false, type: 'gauss', amount: 0.5, angle: 0, feather: 0.04, bokehBlades: 0, bokehCount: 0.5, bokehGlow: 0.5, bokehRange: 0.5, selId: null };
 const ARROWS = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'], arrowOf = (a) => ARROWS[Math.round((((a % 360) + 360) % 360) / 45) % 8];
 const BL = { tol: 12, labFor: null, lab: null, layer: null, w: 0, h: 0, anchorT: null, anchorLuma: null, anchorPyr: null, curSel: null, seq: 0, tool: 'none', brush: 76, soft: 0, dir: false, motion: new Map(), drag: null, hover: null };
 window.__app.BL = BL;
@@ -926,6 +926,8 @@ function syncBlurControls() {
   $('blurFeather').value = Math.round(b.feather * 100); $('blurFeather-v').textContent = Math.round(b.feather * 100);
   $('blurDirRow').hidden = b.type !== 'motion';
   $('blurBokehRow').hidden = b.type !== 'bokeh';
+  for (const el of document.querySelectorAll('input[name=blurBlades]')) el.checked = +el.value === (b.bokehBlades || 0);
+  $('blurBokehCount').value = Math.round((b.bokehCount ?? 0.5) * 100); $('blurBokehCount-v').textContent = $('blurBokehCount').value;
   $('blurBokehGlow').value = Math.round(b.bokehGlow * 100); $('blurBokehGlow-v').textContent = Math.round(b.bokehGlow * 100);
   $('blurBokehRange').value = Math.round(b.bokehRange * 100); $('blurBokehRange-v').textContent = Math.round(b.bokehRange * 100);
   $('blurDirBtn').setAttribute('aria-pressed', String(BL.dir));
@@ -949,6 +951,8 @@ $('blurAmount').addEventListener('input', (e) => { $('blurAmount-v').textContent
 $('blurAngle').addEventListener('input', (e) => { editBlur({ angle: +e.target.value }); });
 $('blurFeather').addEventListener('input', (e) => { editBlur({ feather: e.target.value / 100 }); });
 $('blurBokehGlow').addEventListener('input', (e) => { editBlur({ bokehGlow: e.target.value / 100 }); });
+$('blurBokehCount').addEventListener('input', (e) => { editBlur({ bokehCount: e.target.value / 100 }); }); // 光斑數量
+for (const el of document.querySelectorAll('input[name=blurBlades]')) el.addEventListener('change', () => editBlur({ bokehBlades: +el.value })); // 光圈葉片: the shape of the lights
 $('blurBokehRange').addEventListener('input', (e) => { editBlur({ bokehRange: e.target.value / 100 }); });
 // narrow screens: the panel is below the picture, so bring the picture into view to draw on it
 const showCanvasForEditing = () => { if (window.innerWidth <= 1024 && blurEditing()) $('adjCanvas').scrollIntoView({ block: 'center', behavior: 'instant' }); };
@@ -1294,7 +1298,8 @@ function syncDof() {
   const d = S.look.draft.dof, on = !!(d && d.on);
   $('dofAmount').value = Math.round(((d && d.amount) ?? 0.5) * 100); $('dofAmount-v').textContent = $('dofAmount').value;
   $('dofAmount').disabled = !on; $('dofOff').disabled = !on;
-  for (const [id, k] of [['dofGlow', 'glow'], ['dofRange', 'range']]) { $(id).value = Math.round(((d && d[k]) ?? 0.5) * 100); $(`${id}-v`).textContent = $(id).value; $(id).disabled = !on; }
+  for (const el of document.querySelectorAll('input[name=dofBlades]')) { el.checked = +el.value === ((d && d.blades) || 0); el.disabled = !on; }
+  for (const [id, k] of [['dofGlow', 'glow'], ['dofRange', 'range'], ['dofCount', 'count']]) { $(id).value = Math.round(((d && d[k]) ?? 0.5) * 100); $(`${id}-v`).textContent = $(id).value; $(id).disabled = !on; }
   const tilt = dofTilt();
   for (const r of document.querySelectorAll('input[name=dofMode]')) r.checked = r.value === (tilt ? 'tilt' : 'lens');
   $('dofArea').value = Math.round(((d && d.area) ?? (tilt ? 0.3 : 0.35)) * 100); $('dofArea-v').textContent = $('dofArea').value; $('dofArea').disabled = !on || !!(d && d.person); // (on a person: the focus follows the person)
@@ -1334,7 +1339,7 @@ function setFocus(pt) {
   const rel = mh ? personRel(x, y, { person: seg.person, mw: MASK_W, mh }) : null, onPerson = rel !== null;
   const prev = S.look.draft.dof;
   S.look.auto = false;
-  S.look.draft.dof = { ...(prev && prev.mode !== 'tilt' ? { amount: prev.amount, glow: prev.glow, range: prev.range, area: prev.area, grain: prev.grain } : prev ? { amount: prev.amount, glow: prev.glow, range: prev.range, grain: prev.grain } : {}), on: true, amount: (prev && prev.amount) ?? 0.5, x: +x.toFixed(4), y: +y.toFixed(4), person: onPerson, ...(onPerson ? { rel: +rel.toFixed(3) } : {}) };
+  S.look.draft.dof = { ...(prev && prev.mode !== 'tilt' ? { amount: prev.amount, glow: prev.glow, range: prev.range, count: prev.count, blades: prev.blades, area: prev.area, grain: prev.grain } : prev ? { amount: prev.amount, glow: prev.glow, range: prev.range, count: prev.count, blades: prev.blades, grain: prev.grain } : {}), on: true, amount: (prev && prev.amount) ?? 0.5, x: +x.toFixed(4), y: +y.toFixed(4), person: onPerson, ...(onPerson ? { rel: +rel.toFixed(3) } : {}) };
   DOF.picking = false; syncDof(); updateAdjState(); scheduleAdjPreview();
   log('dof-focus', { x: +x.toFixed(3), y: +y.toFixed(3), person: onPerson, rel });
 }
@@ -1345,7 +1350,8 @@ for (const r of document.querySelectorAll('input[name=dofMode]')) r.addEventList
 });
 $('dofAngle').addEventListener('input', (e) => { const d = S.look.draft.dof; if (!d || !d.on) return; S.look.auto = false; S.look.draft.dof = { ...d, angle: e.target.value / 45 }; $('dofAngle-v').textContent = `${e.target.value}°`; updateAdjState(); scheduleAdjPreview(); });
 $('dofOff').onclick = () => { if (S.look.draft.dof) S.look.draft.dof = { ...S.look.draft.dof, on: false }; DOF.picking = false; syncDof(); updateAdjState(); scheduleAdjPreview(); log('dof-off'); };
-for (const [id, k] of [['dofGlow', 'glow'], ['dofRange', 'range'], ['dofArea', 'area'], ['dofGrain', 'grain']]) $(id).addEventListener('input', (e) => { const d = S.look.draft.dof; if (!d || !d.on) return; S.look.auto = false; S.look.draft.dof = { ...d, [k]: e.target.value / 100 }; $(`${id}-v`).textContent = e.target.value; updateAdjState(); scheduleAdjPreview(); });
+for (const [id, k] of [['dofGlow', 'glow'], ['dofRange', 'range'], ['dofCount', 'count'], ['dofArea', 'area'], ['dofGrain', 'grain']]) $(id).addEventListener('input', (e) => { const d = S.look.draft.dof; if (!d || !d.on) return; S.look.auto = false; S.look.draft.dof = { ...d, [k]: e.target.value / 100 }; $(`${id}-v`).textContent = e.target.value; updateAdjState(); scheduleAdjPreview(); });
+for (const el of document.querySelectorAll('input[name=dofBlades]')) el.addEventListener('change', () => { const d = S.look.draft.dof; if (!d || !d.on) return; S.look.auto = false; S.look.draft.dof = { ...d, blades: +el.value }; updateAdjState(); scheduleAdjPreview(); log('dof-blades', { blades: +el.value }); });
 $('dofAmount').addEventListener('input', (e) => { const d = S.look.draft.dof; if (!d || !d.on) return; S.look.auto = false; S.look.draft.dof = { ...d, amount: e.target.value / 100 }; $('dofAmount-v').textContent = e.target.value; updateAdjState(); scheduleAdjPreview(); });
 
 function canvasPoint(e) {
@@ -1835,7 +1841,7 @@ buildPro();
   const def = new Map();
   for (const [id, [key, scale]] of Object.entries(ADJ)) def.set($(`adj-${id}`), () => Math.round(DEFAULT_LOOK[key] * scale));
   for (const c of PRO) def.set(c.el, /膚色保護/.test(c.label || '') ? () => (S.look.draft.source === 'reference' ? 100 : 0) : () => Math.round(c.get(neutralPrim()))); // skin protection is on by default for reference grading
-  for (const [id, v] of [['blurAmount', BLUR_DEFAULT.amount * 100], ['blurFeather', BLUR_DEFAULT.feather * 100], ['blurBokehGlow', BLUR_DEFAULT.bokehGlow * 100], ['blurBokehRange', BLUR_DEFAULT.bokehRange * 100], ['blurAngle', BLUR_DEFAULT.angle], ['blurTol', 12], ['dofAmount', 50], ['dofArea', 35], ['dofAngle', 0], ['dofGrain', 50], ['dofGlow', 50], ['dofRange', 50], ['lmAmt', 80], ['lmSat', 0], ['cmAmt', 80], ['cpRange', 50], ['cpAmt', 100]]) def.set($(id), () => v);
+  for (const [id, v] of [['blurAmount', BLUR_DEFAULT.amount * 100], ['blurFeather', BLUR_DEFAULT.feather * 100], ['blurBokehGlow', BLUR_DEFAULT.bokehGlow * 100], ['blurBokehRange', BLUR_DEFAULT.bokehRange * 100], ['blurAngle', BLUR_DEFAULT.angle], ['blurTol', 12], ['dofAmount', 50], ['dofArea', 35], ['dofAngle', 0], ['dofGrain', 50], ['dofGlow', 50], ['dofRange', 50], ['dofCount', 50], ['blurBokehCount', 50], ['lmAmt', 80], ['lmSat', 0], ['cmAmt', 80], ['cpRange', 50], ['cpAmt', 100]]) def.set($(id), () => v);
   for (const row of $('adjustCard').querySelectorAll('label.slider, .tone-row, .wheel-row, .curve-row, .hue-row')) {
     const inputs = [...row.querySelectorAll('input[type=range]')].filter((el) => def.has(el));
     if (!inputs.length) continue;

@@ -380,9 +380,11 @@
               <div class="row"><button type="button" id="blurDirBtn" aria-pressed="false">在畫面上拖動設定方向</button></div>
             </div>
             <div id="blurBokehRow" hidden>
+              <div class="blade-row"><span>光圈葉片</span><div class="seg-choice" role="radiogroup" aria-label="光圈葉片（散景）"><label><input type="radio" name="blurBlades" value="0" checked> 圓形</label><label><input type="radio" name="blurBlades" value="5"> 5</label><label><input type="radio" name="blurBlades" value="6"> 6</label><label><input type="radio" name="blurBlades" value="7"> 7</label><label><input type="radio" name="blurBlades" value="8"> 8</label><label><input type="radio" name="blurBlades" value="9"> 9</label></div></div>
+              <label class="slider"><span>光斑數量</span><input type="range" id="blurBokehCount" min="0" max="100" value="50"><output id="blurBokehCount-v">50</output></label>
               <label class="slider"><span>光斑亮度</span><input type="range" id="blurBokehGlow" min="0" max="100" value="50"><output id="blurBokehGlow-v">50</output></label>
               <label class="slider"><span>光斑範圍</span><input type="range" id="blurBokehRange" min="0" max="100" value="50"><output id="blurBokehRange-v">50</output></label>
-              <p class="info">光斑亮度：亮點散開成光斑後有多亮（0 = 不加亮，光斑和其他地方一樣淡）。光斑範圍：多亮的地方才會變成光斑，數值越大，較暗的亮點也會變成光斑。</p>
+              <p class="info">光斑亮度：亮點散開成光斑後有多亮（0 = 不加亮，光斑和其他地方一樣淡）。光斑範圍：多亮的地方才會變成光斑，數值越大，較暗的亮點也會變成光斑。光斑數量：有多少亮點變成光斑，50 是自動；向右較暗、但比四周亮的小亮點（例如樹葉間透出的光）也會變成光斑，向左只留下最亮的幾個，0 = 沒有光斑；大片的亮面（白牆、天空）不會因此變亮。光圈葉片：光斑的形狀，圓形或 5–9 片葉片的多邊形（像真實鏡頭收細光圈時的五角、六角形光斑）；模糊程度不變，只改形狀。</p>
             </div>
             <p class="info" id="blurInfo"></p>
             <h3>對焦（景深）</h3>
@@ -395,6 +397,8 @@
             <label class="slider sub"><span id="dofAreaLbl">　焦點範圍</span><input type="range" id="dofArea" min="0" max="100" value="35" disabled><output id="dofArea-v">35</output></label>
             <label class="slider sub" id="dofAngleRow" hidden><span>　角度</span><input type="range" id="dofAngle" min="-45" max="45" value="0" disabled><output id="dofAngle-v">0°</output></label>
             <label class="slider sub"><span>　模糊處噪點</span><input type="range" id="dofGrain" min="0" max="100" value="50" disabled><output id="dofGrain-v">50</output></label>
+            <div class="blade-row sub"><span>　光圈葉片</span><div class="seg-choice" role="radiogroup" aria-label="光圈葉片（景深）"><label><input type="radio" name="dofBlades" value="0" checked disabled> 圓形</label><label><input type="radio" name="dofBlades" value="5" disabled> 5</label><label><input type="radio" name="dofBlades" value="6" disabled> 6</label><label><input type="radio" name="dofBlades" value="7" disabled> 7</label><label><input type="radio" name="dofBlades" value="8" disabled> 8</label><label><input type="radio" name="dofBlades" value="9" disabled> 9</label></div></div>
+            <label class="slider sub"><span>　光斑數量</span><input type="range" id="dofCount" min="0" max="100" value="50" disabled><output id="dofCount-v">50</output></label>
             <label class="slider sub"><span>　光斑亮度</span><input type="range" id="dofGlow" min="0" max="100" value="50" disabled><output id="dofGlow-v">50</output></label>
             <label class="slider sub"><span>　光斑範圍</span><input type="range" id="dofRange" min="0" max="100" value="50" disabled><output id="dofRange-v">50</output></label>
             <p class="info" id="dofInfo">按「選對焦點」，再在預覽畫面點一下要清楚的地方（例如人的臉）。第一次使用會下載 AI 深度模型（約 27 MB）。</p>

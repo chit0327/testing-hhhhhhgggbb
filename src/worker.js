@@ -87,7 +87,7 @@ function classFrame(out, src, w, h, cm, depth, seg, temporal) {
 function dofFrame(out, w, h, dof, depth, seg, temporal, frame = 0) {
   const plan = dofPlan(dof);
   if (plan && plan.mode === 'tilt') { // 移軸: a band across the frame, no depth model
-    const r = applyDof(out, w, h, tiltDepth(plan, w, h), 0.5, dofScale(plan, w, h), { glow: plan.glow, range: plan.range }, null, { grain: plan.grain, frame, refine: false });
+    const r = applyDof(out, w, h, tiltDepth(plan, w, h), 0.5, dofScale(plan, w, h), { glow: plan.glow, range: plan.range, count: plan.count, blades: plan.blades }, null, { grain: plan.grain, frame, refine: false });
     return { focus: 0.5, maxRadius: +r.maxRadius.toFixed(1), tilt: true };
   }
   if (!plan || !depth || !depth.data) return null;
@@ -102,7 +102,7 @@ function dofFrame(out, w, h, dof, depth, seg, temporal, frame = 0) {
   let df = focusDepth(dn, plan, Number.isInteger(mh) && mh > 0 ? { person: seg.person, mw: MASK_W, mh } : null, at);
   if (prev) df = 0.7 * prev.df + 0.3 * df;
   if (temporal) temporal.dof = { range, df, pt: at.fig ? [at.fig.cx, at.fig.cy] : prev && prev.pt };
-  const r = applyDof(out, w, h, dn, df, dofScale(plan, w, h), { glow: plan.glow, range: plan.range }, plan.person ? null : { x: plan.x, y: plan.y, area: plan.area }, { grain: plan.grain, frame });
+  const r = applyDof(out, w, h, dn, df, dofScale(plan, w, h), { glow: plan.glow, range: plan.range, count: plan.count, blades: plan.blades }, plan.person ? null : { x: plan.x, y: plan.y, area: plan.area }, { grain: plan.grain, frame });
   return { focus: +df.toFixed(3), maxRadius: +r.maxRadius.toFixed(1) };
 }
 // ---- the effects after the grade (朦朧 / 柔光 / 暗角, 膠片 柔化 / 光暈 / 顆粒) on the graphics card (engine/gpufx.js),

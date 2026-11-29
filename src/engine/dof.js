@@ -12,19 +12,21 @@
 // blurred with a round aperture (a disc: bright points open into round bokeh) of its own radius, far to near, each laid
 // "over" the ones behind it with its blurred coverage — so a blurred foreground spreads over a sharp subject and a sharp
 // subject does not leak into the blurred background behind it. Large blurs run on a coarser grid (the disc spans at most
-// ~6 cells), the result is brought back to full size and mixed with the original pixels where the visible blur is
+// ~6 cells; a 光圈葉片 polygon ~10), the result is brought back to full size and mixed with the original pixels where the visible blur is
 // under ~1 px, so what is in focus keeps every pixel of detail.
 import { S2L } from './color.js';
 import { rollOff, boxBlur } from './render.js';
 import { guidedFilter } from './masks.js';
 import { hash3 } from './film.js';
+import { apertureRows, bladesOf } from './aperture.js';
+import { lightCount } from './lights.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, +v || 0));
 const SLICES = 10;
 
 /**
  * dof: {on, amount 0..1, x, y (0..1, the tapped point), person (focus on the person), rel (where on the person), area,
- * glow, range, grain, mode, angle} → plan or null.
+ * glow, range, count (光斑數量, 0.5 = automatic), blades (光圈葉片: 0 round, 5–9), grain, mode, angle} → plan or null.
  * mode 'lens' (default): from the AI depth. mode 'tilt' (移軸／微縮): no depth model — a band across the frame through
  * (x, y) at angle (−1..1 = ±45°) stays sharp (its width from area) and the blur grows above and below it, like a
  * tilted lens plane (the "miniature" look). grain 0..1: 模糊處噪點 — the frame's own noise put back where it was blurred.
@@ -35,7 +37,7 @@ export function dofPlan(dof) {
   if (!amount || !Number.isFinite(dof.y) || (!tilt && !Number.isFinite(dof.x))) return null;
   const num = (v, d) => (Number.isFinite(v) ? clamp01(v) : d);
   return { amount, mode: tilt ? 'tilt' : 'lens', x: num(dof.x, 0.5), y: clamp01(dof.y), person: !tilt && !!dof.person, rel: Number.isFinite(dof.rel) ? clamp01(dof.rel) : null,
-    glow: num(dof.glow, 0.5), range: num(dof.range, 0.5), grain: num(dof.grain, 0.5),
+    glow: num(dof.glow, 0.5), range: num(dof.range, 0.5), count: num(dof.count, 0.5), grain: num(dof.grain, 0.5), blades: bladesOf(dof.blades),
     angle: tilt && Number.isFinite(dof.angle) ? Math.min(1, Math.max(-1, dof.angle)) : 0,
     area: tilt ? num(dof.area, 0.3) : dof.person ? 1 : num(dof.area, 0.35) }; // 焦點範圍: a tap on the background keeps only its surroundings sharp
 }
@@ -145,14 +147,14 @@ export function personRel(x, y, seg) {
   return !fig || fig.bot <= fig.top ? 0.15 : Math.min(1, Math.max(0, (gy - fig.top) / (fig.bot - fig.top)));
 }
 
-/** round-aperture blur of a premultiplied [r, g, b, a] grid, radius R cells (row chords from prefix sums), normalised by area */
-function disc(buf, w, h, R) {
+/** aperture blur (round, or 光圈葉片 polygon: aperture.js) of a premultiplied [r, g, b, a] grid, radius R cells (row chords from prefix sums), normalised by area */
+function disc(buf, w, h, R, blades = 0) {
   const r = Math.round(R);
   if (r < 1) return buf;
   const W1 = w + 1, P = new Float32Array(W1 * h * 4), out = new Float32Array(buf.length);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) P[(y * W1 + x + 1) * 4 + c] = P[(y * W1 + x) * 4 + c] + buf[(y * w + x) * 4 + c];
   const dys = [], cs = []; let n = 0;
-  for (let dy = -r; dy <= r; dy++) { const c = Math.floor(Math.sqrt(Math.max(0, (r + 0.5) ** 2 - dy * dy))); dys.push(dy); cs.push(c); n += 2 * c + 1; }
+  for (const [dy, c] of apertureRows(r, blades)) { dys.push(dy); cs.push(c); n += 2 * c + 1; }
   const inv = 1 / n;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
@@ -167,7 +169,7 @@ function disc(buf, w, h, R) {
 
 /**
  * In place on RGBA (w×h): dn = 0..1 depth grid {data, w, h} (1 = near), df = focus depth, K = blur px per unit depth.
- * bokeh {glow, range} 0..1: 光斑 — as in the background blur's bokeh (blur.js), bright points are boosted before the
+ * bokeh {glow, range} 0..1, blades (光圈葉片: the shape of the lights, aperture.js): 光斑 — as in the background blur's bokeh (blur.js), bright points are boosted before the
  * round blur so they open into bright discs (a camera records lights far brighter than the screen shows; blurred
  * without that they turn into dull grey smudges), then rolled off so they never clip. glow 0.5 → ×16 (only points much brighter than
  * their surroundings count as lights, so a white wall is never brightened).
@@ -182,6 +184,7 @@ export function applyDof(img, w, h, dn, df, K, bokeh = { glow: 0.5, range: 0.5 }
   // pixels, changing every frame like sensor noise.
   const nAmp = grain > 0 ? 2 * grain * Math.min(6, Math.max(0.8, noiseSigma(img, w, h))) : 0;
   const gain = 30 * clamp01(bokeh.glow ?? 0.5), lo = 0.8 - 0.6 * clamp01(bokeh.range ?? 0.5);
+  const blades = bladesOf(bokeh.blades); // (a polygon needs a finer grid than a disc: ≤ ~10 cells across the radius, not 6, or its corners come out as spikes)
   const f0 = Math.max(1, Math.round(Math.max(w, h) / 640)), sw = Math.ceil(w / f0), sh = Math.ceil(h / f0), n = sw * sh;
   // the frame (linear light) and its depth on the base grid
   const lin = new Float32Array(n * 3), cnt = new Float32Array(n), dg = new Float32Array(n);
@@ -228,6 +231,10 @@ export function applyDof(img, w, h, dn, df, K, bokeh = { glow: 0.5, range: 0.5 }
     const M = Yl.slice(); boxBlur(M, sw, sh, Math.max(2, Math.round(6 / f0 * (sw / 640 * f0))));
     const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let q = 0; q < n; q++) pt[q] = sm(lo, 1, Yl[3 * q]) * sm(0.45, 0.7, Yl[3 * q] - M[3 * q]); // (an edge of a large bright area stands out about half as much as a point)
+    // 光斑數量 (lights.js): 0.5 = as above; more adds dimmer points that stand out, fewer keeps the strongest
+    const Yc = new Float32Array(n); for (let q = 0; q < n; q++) Yc[q] = Yl[3 * q];
+    const lc = lightCount(Yc, sw, sh, pt, lo, bokeh.count);
+    if (lc) for (let q = 0; q < n; q++) pt[q] = lc.extra ? Math.max(pt[q], lc.extra[q]) : pt[q] * lc.keep[q];
   }
   // slices far → near, "over" composite (premultiplied); vis = the blur radius of what is visible (for the final mix)
   const acc = new Float32Array(n * 4), vis = new Float32Array(n);
@@ -240,7 +247,7 @@ export function applyDof(img, w, h, dn, df, K, bokeh = { glow: 0.5, range: 0.5 }
   for (let k = Math.floor((dMin - df) / step) - 1; df + k * step <= dMax + step; k++) if (df + k * step >= dMin - step) centres.push(df + k * step);
   for (const c of centres) {
     const rPx = Math.abs(c - df) * K, rb = rPx / f0;
-    const g = Math.max(1, Math.ceil(rb / 6)), gw = Math.ceil(sw / g), gh = Math.ceil(sh / g), gb = gain * Math.min(1, Math.max(0, (rPx - 1) / 3));
+    const g = Math.max(1, Math.ceil(rb / (blades ? 10 : 6))), gw = Math.ceil(sw / g), gh = Math.ceil(sh / g), gb = gain * Math.min(1, Math.max(0, (rPx - 1) / 3));
     const buf = new Float32Array(gw * gh * 4), gc = new Float32Array(gw * gh);
     let any = false;
     for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
@@ -254,7 +261,7 @@ export function applyDof(img, w, h, dn, df, K, bokeh = { glow: 0.5, range: 0.5 }
     }
     if (!any) continue;
     for (let o = 0; o < gw * gh; o++) { const k = 1 / (gc[o] || 1); for (let ch = 0; ch < 4; ch++) buf[4 * o + ch] *= k; }
-    const bl = disc(buf, gw, gh, rb / g);
+    const bl = disc(buf, gw, gh, rb / g, blades);
     if (rPx > maxR) maxR = rPx;
     for (let y = 0; y < sh; y++) {
       const gy = Math.min(gh - 1, Math.max(0, (y + 0.5) / g - 0.5)), y0 = gy | 0, y1 = Math.min(gh - 1, y0 + 1), ty = gy - y0;
