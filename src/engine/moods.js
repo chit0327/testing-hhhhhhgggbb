@@ -40,9 +40,13 @@ export const MOODS = [
     look: { exposure: 0.28, contrast: -0.36, highlights: -0.48, shadows: 0.47, saturation: -0.28, temperature: -0.01, tint: 0.07, black: 0.19, white: 0.971,
       haze: 0.12, hazeRadius: 0.5, hazeAir: [0.808, 1.016, 1.409], filmSoft: 0.2 },
     prim: { tint: { lo: [0.009, -0.053], mid: [-0.012, -0.044], hi: [-0.011, -0.036] }, skin: 0.7 } },
-  { id: 'teal_orange', group: 1, name: '青橙電影', desc: '暗部和背景偏青、膚色偏橙',
-    look: { contrast: 0.25, highlights: -0.1, temperature: -0.05, shadowHue: 205, shadowAmt: 0.9, midHue: 200, midAmt: 0.2, hiHue: 60, hiAmt: 0.45, vignette: 0.25 },
-    hue: { green: [45, -0.3], yellow: [-10, -0.2], blue: [-20, 0], orange: [0, 0.25] } },
+  // 青橙電影 (12-03 rework): the old version tinted the brights orange (white tables turned cream) and left blues blue.
+  // Now two poles: cool hues (green, cyan, blue, purple) are pulled towards teal (~200°), warm ones (red, yellow) towards
+  // orange (~60°) with more colour; the shadow wheel is teal, the highlight wheel only lightly warm, so whites stay clean
+  // (OKLab chroma of whites 0.019 → 0.010; blues hue 226° → 204°).
+  { id: 'teal_orange', group: 1, name: '青橙電影', desc: '暗部、天空、藍綠色轉青，膚色和暖色偏橙，白色保持乾淨',
+    look: { contrast: 0.25, highlights: -0.15, shadows: 0.05, shadowHue: 200, shadowAmt: 0.8, midHue: 200, midAmt: 0.12, hiHue: 60, hiAmt: 0.15, vignette: 0.25 },
+    hue: { red: [6, 0], orange: [-4, 0.3], yellow: [-22, -0.1], green: [45, -0.2, -0.03], cyan: [5, 0.25], blue: [-45, 0.1], purple: [-40, -0.5], magenta: [25, -0.4] } },
   { id: 'cool_city', group: 1, name: '冷調都市', desc: '低飽和、偏青灰，帶點疏離感',
     look: { contrast: 0.15, saturation: -0.35, temperature: -0.35, tint: -0.08, black: 0.03, shadowHue: 200, shadowAmt: 0.4, vignette: 0.2 } },
   { id: 'pastel', group: 1, name: '粉彩復古', desc: '粉色、薄荷綠、淡黃，柔和夢幻',
