@@ -1,5 +1,6 @@
 // Page controller: asset loading, the Lighting Intent dialog (draft -> confirmed), processing and export.
 // Pixels are only ever produced by the worker (src/worker.js) from the serialised CONFIRMED intent.
+import { S8_KEYS, S8_DEFAULT, S8_EXTRA } from './engine/s8.js';
 import {
   createIntent, newRegion, cloneIntent, confirmIntent, canConfirm, effectiveRegions, markEdited,
   serializeIntent, hashIntent, MODES, KINDS, MASK_W,
@@ -53,12 +54,8 @@ const S = {
   log: [],                         // event log (used by the end-to-end test)
 };
 window.__app = { S, hashIntent, engine };
-// long help paragraphs (the fixed ones in the page, not the status lines the app writes): two lines, the rest on a tap
-for (const p of document.querySelectorAll('.cat-body p.info:not([id]), .intent-box p.info:not([id]), .ref-video p.info:not([id])')) {
-  if (p.textContent.trim().length < 70) continue;
-  p.classList.add('clamp'); p.title = '按一下展開／收起';
-  p.addEventListener('click', () => p.classList.toggle('open'));
-}
+// help texts: the explanations sit behind a small "?" circle and open on a click or tap (status lines stay in the page)
+setupHelp();
 const AUTOFIT_V2 = new URLSearchParams(location.search).has('v2'); // grey balance + absent colours kept (under evaluation)
 const AUTOFIT_V3 = new URLSearchParams(location.search).has('v3'); // v2 + tone from the look prior, not the reference content (under evaluation)
 const AUTOFIT_WHITE = !new URLSearchParams(location.search).has('nowhite'); // white point matched to the reference's white (default since round-3 blind rating; ?nowhite = before)
@@ -688,9 +685,10 @@ const ADJ = { // control id -> [look key, slider scale, display]
   fringe: ['fringe', 100, (v) => `${v}`], fringeFocus: ['fringeFocus', 100, (v) => `${v}`],
   lensBlur: ['lensBlur', 100, (v) => `${v}`], lensBlurSize: ['lensBlurSize', 100, (v) => `${v}`], stepTrail: ['stepTrail', 100, (v) => `${v}`],
   filmGrain: ['filmGrain', 100, (v) => `${v}`], filmGrainSize: ['filmGrainSize', 100, (v) => `${v}`], halation: ['halation', 100, (v) => `${v}`], filmSoft: ['filmSoft', 100, (v) => `${v}`],
+  s8: ['s8', 100, (v) => `${v}`], s8Shake: ['s8Shake', 100, (v) => `${v}`], s8Color: ['s8Color', 100, (v) => `${v}`], s8Dirt: ['s8Dirt', 100, (v) => `${v}`], s8Flicker: ['s8Flicker', 100, (v) => `${v}`],
 };
 // settings that belong to the user's finishing, not to a colour source: kept when the source replaces the look
-const KEEP = ['amount', 'follow', 'gradMap', 'personEv', 'bgEv', 'skinFollow', 'skinSat', 'skinWarm', 'skinHue', 'glow', 'glowRadius', 'glowHue', 'glowTint', 'haze', 'hazeRadius', 'hazeSoft', 'hazeBloom', 'hazeVeil', 'vignette', 'vignetteSize', 'filmGrain', 'filmGrainSize', 'halation', 'filmSoft', 'hazeAir', 'hazeDepth', 'hazeWhere', 'fringe', 'fringeFocus', 'lensBlur', 'lensBlurSize', 'lensBlurType', 'lensBlurX', 'lensBlurY', 'stepTrail', 'stepHold', 'dof', 'layerMatch', 'classMatch', 'colorPairs', 'blur'];
+const KEEP = ['amount', 'follow', 'gradMap', 'personEv', 'bgEv', 'skinFollow', 'skinSat', 'skinWarm', 'skinHue', 'glow', 'glowRadius', 'glowHue', 'glowTint', 'haze', 'hazeRadius', 'hazeSoft', 'hazeBloom', 'hazeVeil', 'vignette', 'vignetteSize', 'filmGrain', 'filmGrainSize', 'halation', 'filmSoft', 'hazeAir', 'hazeDepth', 'hazeWhere', 'fringe', 'fringeFocus', 'lensBlur', 'lensBlurSize', 'lensBlurType', 'lensBlurX', 'lensBlurY', 'stepTrail', 'stepHold', 's8', 's8Shake', 's8Color', 's8Dirt', 's8Flicker', 's8Frame', 'dof', 'layerMatch', 'classMatch', 'colorPairs', 'blur'];
 const kept = () => Object.fromEntries(KEEP.map((k) => [k, S.look.draft[k] ?? DEFAULT_LOOK[k]]));
 // hue sliders show the colour they add (OKLab hue at a mid lightness, so the gradient matches the effect)
 {
@@ -701,6 +699,7 @@ const kept = () => Object.fromEntries(KEEP.map((k) => [k, S.look.draft[k] ?? DEF
 function syncAdjustControls() {
   syncDof(); syncLm(); syncCm(); syncCp();
   $('hazeFromRef').checked = Array.isArray(S.look.draft.hazeAir);
+  $('s8Frame').checked = (S.look.draft.s8Frame || 0) >= 0.5;
   syncHazeWhere(); syncMotion();
   $('hazeFromRef').disabled = !(S.ref.status === 'ready' && S.ref.imageData);
   for (const [id, [key, scale, fmt]] of Object.entries(ADJ)) {
@@ -832,6 +831,16 @@ $('filmAuto').onclick = () => {
   log('film-template', { fromRef: !!ref, values: Object.fromEntries(FILM_KEYS.map((k) => [k, r[k]])), measured: r.measured || null });
   syncAdjustControls(); scheduleAdjPreview();
 };
+// 8mm 效果: its own sliders plus the grain / softness / halation / vignette of film
+$('s8Apply').onclick = () => {
+  S.look.auto = false;
+  Object.assign(S.look.draft, S8_DEFAULT, S8_EXTRA);
+  $('s8Info').textContent = `已套用 8mm（含片框）：調色 ${Math.round(S8_DEFAULT.s8 * 100)}、搖晃 ${Math.round(S8_DEFAULT.s8Shake * 100)}、顏色變化 ${Math.round(S8_DEFAULT.s8Color * 100)}、污漬 ${Math.round(S8_DEFAULT.s8Dirt * 100)}、光線變化 ${Math.round(S8_DEFAULT.s8Flicker * 100)}；另外設定了顆粒 ${Math.round(S8_EXTRA.filmGrain * 100)}、柔化 ${Math.round(S8_EXTRA.filmSoft * 100)}、光暈 ${Math.round(S8_EXTRA.halation * 100)}、暗角 ${Math.round(S8_EXTRA.vignette * 100)}。按「播放」看搖晃和閃爍。`;
+  log('s8', { on: true });
+  syncAdjustControls(); scheduleAdjPreview();
+};
+$('s8Frame').addEventListener('change', (e) => { S.look.auto = false; S.look.draft.s8Frame = e.target.checked ? 1 : 0; log('s8-frame', { on: e.target.checked }); updateAdjState(); scheduleAdjPreview(); });
+$('s8Off').onclick = () => { S.look.auto = false; for (const k of [...S8_KEYS, ...Object.keys(S8_EXTRA)]) S.look.draft[k] = DEFAULT_LOOK[k]; log('s8', { on: false }); syncAdjustControls(); scheduleAdjPreview(); };
 $('filmOff').onclick = () => { S.look.auto = false; for (const k of FILM_KEYS) S.look.draft[k] = DEFAULT_LOOK[k]; log('film-template', { off: true }); syncAdjustControls(); scheduleAdjPreview(); };
 // 光芒顏色 wheel: OKLab hue plane (a →, b ↑), radius = tint 0..1
 function drawGlowWheel() {
@@ -1191,7 +1200,7 @@ for (const [id, k, fmt] of [['cpRange', 'range', (v) => v], ['cpAmt', 'amt', (v)
 // video (focus point, blur selection, layer / class fits, colour pairs' positions) are not kept — the colour pairs and
 // everything else in the grade are inside the LUT already.
 const PRESET_FORMAT = 'zhaoyang-preset';
-const PRESET_KEEP = ['personEv', 'bgEv', 'glow', 'glowRadius', 'glowHue', 'glowTint', 'haze', 'hazeRadius', 'hazeSoft', 'hazeBloom', 'hazeVeil', 'vignette', 'vignetteSize', 'filmGrain', 'filmGrainSize', 'halation', 'filmSoft', 'hazeAir', 'hazeDepth', 'hazeWhere', 'fringe', 'fringeFocus', 'lensBlur', 'lensBlurSize', 'lensBlurType', 'lensBlurX', 'lensBlurY', 'stepTrail', 'stepHold'];
+const PRESET_KEEP = ['personEv', 'bgEv', 'glow', 'glowRadius', 'glowHue', 'glowTint', 'haze', 'hazeRadius', 'hazeSoft', 'hazeBloom', 'hazeVeil', 'vignette', 'vignetteSize', 'filmGrain', 'filmGrainSize', 'halation', 'filmSoft', 'hazeAir', 'hazeDepth', 'hazeWhere', 'fringe', 'fringeFocus', 'lensBlur', 'lensBlurSize', 'lensBlurType', 'lensBlurX', 'lensBlurY', 'stepTrail', 'stepHold', 's8', 's8Shake', 's8Color', 's8Dirt', 's8Flicker', 's8Frame'];
 const b64of = (f32) => { const u = new Uint16Array(f32.length); for (let i = 0; i < f32.length; i++) u[i] = Math.round(Math.min(1, Math.max(0, f32[i])) * 65535); const b = new Uint8Array(u.buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
 const f32of = (b64, n) => { const s = atob(b64), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); const u = new Uint16Array(b.buffer); if (u.length !== n) throw new Error('調色表大小不符'); const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = u[i] / 65535; return f; };
 function presetSettings(look) {
@@ -1310,7 +1319,7 @@ function syncDof() {
   $('dofPick').setAttribute('aria-pressed', DOF.picking ? 'true' : 'false');
   $('adjCanvas').classList.toggle('picking', DOF.picking);
   const bl = S.look.draft.blur, both = on && bl && bl.on && bl.amount > 0;
-  if (!DOF.loading && tilt) { $('dofInfo').textContent = on ? `移軸：點選位置的一條橫帶保持清楚（清楚範圍、角度），上下越遠越模糊，像移軸鏡頭拍出的「微縮模型」效果。不需要 AI 深度模型。模糊處噪點：把原片的噪點加回模糊的地方，令模糊部分不會過份平滑。${both ? '　注意：「背景模糊」也開着，兩者會疊加。' : ''}` : '按「選清楚的位置」，再在預覽畫面點一下要保持清楚的高度（例如街道上的人和車）。不需要下載 AI 模型。'; return; }
+  if (!DOF.loading && tilt) { $('dofInfo').textContent = on ? `移軸：點選位置的一條橫帶保持清楚（清楚範圍、角度），上下越遠越模糊，像移軸鏡頭拍出的「微縮模型」效果。不需要 AI 深度模型。模糊處噪點：把原片的噪點加回模糊的地方，令模糊部分不會過份平滑。${both ? '　注意：「背景模糊」也開着，兩者會疊加。' : ''}` : '按「選清楚的位置」，再點畫面中要保持清楚的高度。'; return; }
   if (!DOF.loading) $('dofInfo').textContent = on ? `對焦在${d.person ? '人物（人物移動時焦點跟着）' : '點選的位置（焦點範圍：只有點選位置附近清楚，越遠越模糊；100 = 同一距離的地方全部清楚）'}；比它近或遠的地方都會按距離逐漸變模糊，背景的小光點會散開成圓形光斑（光斑亮度、光斑範圍）。${depthInfo() ? `深度計算：${depthInfo().ep === 'gpu' ? '顯示卡' : '處理器'}。` : ''}${both ? '　注意：「背景模糊」也開着，兩者會疊加（先背景模糊、再景深），背景被模糊兩次，背景模糊的光斑會被再糊開；用景深時通常關掉背景模糊、改用這裏的光斑。' : ''}` : '按「選對焦點」，再在預覽畫面點一下要清楚的地方（例如人的臉）。第一次使用會下載 AI 深度模型（約 27 MB）。';
 }
 async function repDepth() { // the representative frame's AI depth (cached per frame)
@@ -1712,7 +1721,7 @@ function syncRefMode() { // reference-only controls are hidden without a referen
   const none = moodOnly();
   $('catMatch').hidden = none; $('catAdv').hidden = none;
   $('catMood').open = none || $('catMood').open;
-  $('moodLead').textContent = none ? '沒有參考圖片時，可以直接選一種氛圍；之後仍可用下面的滑桿微調。' : '不想跟參考圖？也可以直接選一種氛圍（會取代參考圖的調色）。';
+  $('moodLead').textContent = none ? '沒有參考圖片時，直接選一種氛圍。' : '不想跟參考圖？直接選一種氛圍。';
 }
 
 // ---- automatic candidates: render each on the representative frame and measure it
@@ -2003,7 +2012,7 @@ async function pumpRenders() {
         const intent = S.intent.confirmed ? serializeIntent(S.intent.confirmed) : null;
         const used = JSON.parse(JSON.stringify(S.look.draft)); // (the settings this picture is made with: logged below, not whatever the sliders say by the time it is back)
         const depth = needsDepthFor(used) ? await repDepth() : null;
-        const r = await engine.render(src, { intent, seg: S.rep.seg, depth, grade: true, look: previewLook(used), draft: job.draft, cacheKey: `${S.video.id}|${S.rep.t}|${S.rep.seg ? 's' : ''}|${depth ? 'd' : ''}` });
+        const r = await engine.render(src, { intent, seg: S.rep.seg, depth, grade: true, look: previewLook(used), draft: job.draft, time: S.rep.t, cacheKey: `${S.video.id}|${S.rep.t}|${S.rep.seg ? 's' : ''}|${depth ? 'd' : ''}` });
         if (seq !== adjSeq) continue;
         const ms = performance.now() - t0;
         adjRendered = r.imageData;
@@ -2051,7 +2060,7 @@ async function videoFrame() {
     }
     const depth = needsDepthFor(look) ? await depthOf(c, w, h) : null;
     await S.grade.ready;
-    const r = await engine.render(src, { intent, seg, depth, grade: true, look, draft: false, stream: PLAY.on ? { index: Math.round(t * (m.fps || 30)) } : null }); // (抽格拖影 follows the playing frames)
+    const r = await engine.render(src, { intent, seg, depth, grade: true, look, draft: false, time: t, stream: PLAY.on ? { index: Math.round(t * (m.fps || 30)) } : null }); // (抽格拖影 follows the playing frames)
     if ((!PLAY.on && PLAY.viewT === null) || $('adjustCard').hidden) return;
     const ms = performance.now() - t0;
     S.preview = { src, out: r.imageData, w, h, draft: false, ms, t }; // (the split compares this frame, original | graded)
@@ -2854,3 +2863,82 @@ async function askDepthDownload() {
   };
 }
 askDepthDownload();
+
+// ---- "?" help bubbles ----
+// Explanations of what a control does are not written out in the panel: each group of them becomes a small "?" circle
+// (in the heading above it, else the section title) that opens a floating bubble. Paragraphs the app later fills with
+// status ("已套用…", errors) keep their place; only their opening explanation moves into the bubble.
+function setupHelp() {
+  const INTRO = ['moodInfo', 'cmInfo', 'lmInfo', 'cpInfo', 'dofInfo', 'filmInfo', 's8Info', 'presetInfo', 'gpuInfo', 'cubeInfo'];
+  const INTRO_ALSO = { dofInfo: /^按「選/ }; // other explanations the app writes back in place of a status
+  const STATUS = new Set(['refInfo', 'videoInfo', 'candInfo', 'claudeInfo', 'suggestInfo', 'scopeInfo', 'blurInfo', 'resultInfo', 'adjState', 'repMsg', 'hazeWhereInfo', 'intentSummary', 'aiStatus', 'startHint']);
+  const pop = document.createElement('div');
+  pop.id = 'helpPop'; pop.className = 'help-pop'; pop.setAttribute('role', 'dialog'); pop.hidden = true;
+  document.body.appendChild(pop);
+  let openBtn = null;
+  const close = () => { pop.hidden = true; if (openBtn) openBtn.setAttribute('aria-expanded', 'false'); openBtn = null; };
+  const visible = (el) => !el.closest('[hidden]');
+  const groups = new Map(); // anchor element -> { btn, items: [{ el, intro? }] }
+  const anchorOf = (p) => {
+    for (let n = p; n && n !== document.body; n = n.parentElement) {
+      for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === 'H3') return s;
+      if (n.parentElement && n.parentElement.tagName === 'FIELDSET') return n.parentElement.querySelector('legend');
+      if (n.classList && n.classList.contains('cat-body')) return n.parentElement.querySelector(':scope > summary');
+    }
+    return null;
+  };
+  const paras = document.querySelectorAll('.cat-body p.info, .ref-video p.info, .dlg-right p.info');
+  for (const p of paras) {
+    if (p.id && STATUS.has(p.id)) continue;
+    const intro = p.id && INTRO.includes(p.id);
+    const item = { el: p, intro: intro ? p.textContent.trim() : null };
+    if (intro) {
+      const isIntro = (t) => t === item.intro || (INTRO_ALSO[p.id] && INTRO_ALSO[p.id].test(t)) || t === p.dataset.help;
+      p.dataset.help = item.intro; p.textContent = '';
+      new MutationObserver(() => {
+        const t = p.textContent.trim();
+        if (t && isIntro(t)) { item.intro = t; p.dataset.help = t; p.textContent = ''; }
+        if (openBtn && groups.get(openBtn.__anchor) && groups.get(openBtn.__anchor).items.includes(item)) fill(groups.get(openBtn.__anchor));
+      }).observe(p, { childList: true, characterData: true, subtree: true });
+    } else p.classList.add('help-src');
+    let anchor = anchorOf(p);
+    if (!anchor) { // no heading: a row of its own where the paragraph was
+      anchor = document.createElement('div'); anchor.className = 'help-row'; p.before(anchor);
+    }
+    let g = groups.get(anchor);
+    if (!g) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'help-btn'; btn.textContent = '?';
+      btn.setAttribute('aria-label', '說明'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'helpPop');
+      btn.__anchor = anchor;
+      anchor.appendChild(btn);
+      g = { btn, items: [] }; groups.set(anchor, g);
+      btn.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation(); // (in a <summary>: do not fold the section)
+        if (openBtn === btn) { close(); return; }
+        close(); openBtn = btn; btn.setAttribute('aria-expanded', 'true');
+        fill(g); pop.hidden = false; place(btn);
+      });
+    }
+    g.items.push(item);
+  }
+  function texts(g) { return g.items.filter((it) => visible(it.el)).map((it) => (it.intro != null ? it.intro : it.el.textContent.trim())).filter(Boolean); }
+  function fill(g) { pop.replaceChildren(...texts(g).map((t) => { const q = document.createElement('p'); q.textContent = t; return q; })); }
+  function place(btn) {
+    const r = btn.getBoundingClientRect(), m = 12, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    pop.style.left = '0px'; pop.style.top = '0px';
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    const left = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - w - m);
+    let top = r.bottom + 8;
+    if (top + h > vh - m && r.top - 8 - h >= m) top = r.top - 8 - h;
+    pop.style.left = `${Math.round(left)}px`; pop.style.top = `${Math.round(Math.max(m, Math.min(top, vh - h - m)))}px`;
+  }
+  // a circle shows only while something it explains is on screen (e.g. the photo export note when a photo is loaded)
+  const syncBtns = () => { for (const g of groups.values()) { const off = texts(g).length === 0; if (g.btn.hidden !== off) g.btn.hidden = off; } };
+  new MutationObserver(syncBtns).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+  syncBtns();
+  document.addEventListener('pointerdown', (e) => { if (openBtn && !pop.contains(e.target) && e.target !== openBtn) close(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openBtn) { const b = openBtn; close(); b.focus(); } });
+  window.addEventListener('resize', close);
+  document.addEventListener('scroll', (e) => { if (openBtn && !pop.contains(e.target)) close(); }, true);
+}

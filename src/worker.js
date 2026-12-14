@@ -140,6 +140,7 @@ function effectsFrame(out, w, h, fx, hazeMap, frame) {
     return cpu(out);
   }
 }
+import { apply8mm, s8Plan } from './engine/s8.js';
 import { featherCells, combineSelection, lumaSmall, pyramid, estimateMotion, compose, warpLayer, applyBlur, IDENTITY } from './engine/blur.js';
 import { feather, guidedFilter, resize } from './engine/masks.js';
 import { fitPairLUT } from './engine/pairfit.js';
@@ -558,6 +559,8 @@ self.onmessage = (e) => {
       // (its pattern follows the frame number)
       if (fx) effectsFrame(out, m.w, m.h, fx, hazePerson(j.look, m.seg, j.temporal), m.index || 0);
       lap('effects');
+      // 8mm 效果: on the finished picture (the camera shakes, the film fades, flickers and gathers dust), by the clip's time
+      if (fx && s8Plan(fx)) { apply8mm(out, m.w, m.h, fx, Number.isFinite(m.time) ? m.time : (m.index || 0) / (m.fps || 30)); lap('8mm'); }
       // 抽格拖影: last, on the finished picture (a slow shutter / step printing records everything), over consecutive frames
       if (fx && stepPlan(fx)) {
         const st = m.jobId ? (j.temporal.step = j.temporal.step || {}) : m.stream ? playStep : null;

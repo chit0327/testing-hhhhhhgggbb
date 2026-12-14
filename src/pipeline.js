@@ -502,7 +502,7 @@ export async function processVideo({ engine, meta, intentJson, look, needsSeg, s
         depP = lastDepP;
       }
       // post to the render worker in frame order (after this frame's masks and depth and the previous frame's post)
-      const step = posted.then(() => Promise.all([segP, depP])).then(([seg, depth]) => ({ r: engine.render(img, { jobId, index: i, seg, depth, grade: true }, { give: !keepFrames.includes(i) }) }));
+      const step = posted.then(() => Promise.all([segP, depP])).then(([seg, depth]) => ({ r: engine.render(img, { jobId, index: i, time: i / fps, seg, depth, grade: true }, { give: !keepFrames.includes(i) }) }));
       posted = step.then(() => {}, () => {});
       const render = step.then((o) => o.r);
       render.catch(() => {}); // (handled when finished, in order)

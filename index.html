@@ -43,7 +43,7 @@
           <label><input type="radio" name="refMode" value="one"> 選一格</label>
         </div>
         <label class="slider" id="refTimeRow" hidden><span>選擇畫面</span><input type="range" id="refTime" min="0" max="1000" value="500"><output id="refTime-v"></output></label>
-        <p class="info">整段：平均取 12 格（略過黑畫面），每格先去除黑邊，合起來分析，不會因為某一格偏暖或偏暗而帶偏；片段有幾種不同場景時，可以改用「選一格」。</p>
+        <p class="info">整段：用整段片的整體色調作參考。場景差很遠時改用「選一格」。</p>
       </div>
       <div class="row file-actions" id="refActions" hidden>
         <button type="button" id="refReplace">更換</button>
@@ -168,15 +168,15 @@
           <summary>參考匹配</summary>
           <div class="cat-body">
             <h3>自動調色候選</h3>
-            <p class="info">依參考圖自動算出的幾種詮釋，挑一個即可；數值為實際畫面的量測結果。「風格」是預設：它讀出參考圖相對一般照片的調色（明暗、色調、各種顏色的傾向），所以同一張參考圖套在不同畫面都一致。「照搬」三個直接把參考圖的顏色分佈搬過來，效果較強，但畫面內容和參考圖差很遠時容易出現偏色（例如粉紅色牆變橙）。</p>
+            <p class="info">幾種不同的調色結果，挑最喜歡的。「風格」較自然；「照搬」更像參考圖，但可能偏色。</p>
             <div class="cands3" id="candBox"></div>
             <p class="info" id="candInfo"></p>
             <h3>整體調色強度</h3>
             <label class="slider"><span>強度</span><input type="range" id="adj-amount" min="0" max="100" value="100"><output id="adj-amount-v">100%</output></label>
-            <p class="info">0% 是原片，100% 是完整效果。調到 50–70% 通常更自然、膚色更耐看。不影響光暗設定的局部曝光。</p>
+            <p class="info">0% 原片，100% 完整效果；50–70% 通常最自然。</p>
             <h3>跟隨參考圖程度</h3>
             <label class="slider"><span>跟隨參考圖</span><input type="range" id="adj-follow" min="0" max="100" value="0"><output id="adj-follow-v">0%</output></label>
-            <p class="info">0% 是上面選的候選本身（「風格」為了穩定，對不確定的明暗和冷暖只套用一部分）。往右拉，明暗和冷暖會逐步完整跟隨參考圖：例如參考圖較暗、亮部偏暖金色、暗部偏青，結果也會跟着變。參考圖是強烈風格、而你想更像它時使用；太高時，參考圖本身場景的光線（例如夕陽）也會被當成調色套上。</p>
+            <p class="info">越往右，明暗和冷暖越像參考圖。</p>
             <div class="row">
               <button type="button" id="adjSuggest">恢復自動匹配</button>
               <button type="button" id="claudeGrade" class="primary" hidden>Claude 看圖自動調色</button>
@@ -193,10 +193,10 @@
         <details class="cat" id="catMood" data-group="simple">
           <summary>氛圍色調</summary>
           <div class="cat-body">
-            <p class="info" id="moodLead">不想跟參考圖？也可以直接選一種氛圍（會取代參考圖的調色）。</p>
+            <p class="info" id="moodLead">不想跟參考圖？直接選一種氛圍。</p>
             <label class="check"><input type="checkbox" id="moodAutoFix" checked> 先自動校正明暗和白平衡</label>
             <div id="moodBox"></div>
-            <p class="info" id="moodInfo">每張小圖是你的畫面套用該氛圍的效果；下面的色條是常見顏色（膚色、天空、樹葉、紅、白、灰、暗部）套用前（上方細條）和套用後的顏色。已選的氛圍再按一下，就會取消，回到套用前的樣子。「先自動校正」會先把太暗的畫面提亮、去掉部分偏色（例如室內黃燈），再套氛圍，令同一個氛圍在不同的片上效果較一致；只校正一部分，黃昏的暖光等原有氣氛會保留。批量照片會逐張校正。</p>
+            <p class="info" id="moodInfo">小圖是套用後的樣子，再按一次取消。勾選「先自動校正」，太暗或偏黃的畫面會先變正常。</p>
           </div>
         </details>
 
@@ -214,11 +214,11 @@
             <label class="slider"><span>飽和度</span><input type="range" id="adj-saturation" min="-100" max="100" value="0"><output id="adj-saturation-v">0</output></label>
             <label class="slider"><span>色溫</span><input type="range" id="adj-temperature" min="-100" max="100" value="0"><output id="adj-temperature-v">0</output></label>
             <label class="slider"><span>色調</span><input type="range" id="adj-tint" min="-100" max="100" value="0"><output id="adj-tint-v">0</output></label>
-            <p class="info">按每一行右邊的 ↺ 可以把該項還原（在滑桿上按兩下也可以）。</p>
+            <p class="info">按 ↺ 或在滑桿上按兩下，還原該項。</p>
             <details class="cat sub-cat" id="catPick">
               <summary>快速微調（四選一）</summary>
               <div class="cat-body">
-              <p class="info">不用自己調滑桿：選四張裏最喜歡的一張，會在它的基礎上再給你四個更細微的選擇。兩三輪就能調到喜歡的感覺；之後仍可用滑桿微調。</p>
+              <p class="info">選最喜歡的一張，會再給四個更細的選擇，兩三輪就調好。</p>
               <div class="pick-grid" id="pickGrid"></div>
               <button type="button" id="pickRefresh" class="pick-refresh" hidden>滑桿已改動：按此按目前設定更新四個選擇</button>
               <div class="row"><span id="pickRound" class="pick-round">第 1 輪</span><button type="button" id="pickRestart">重新開始（大步一點）</button></div>
@@ -236,37 +236,37 @@
             <label class="slider"><span>膚色色調</span><input type="range" id="adj-skinHue" min="-100" max="100" value="0"><output id="adj-skinHue-v">0</output></label>
             <label class="slider"><span>人物亮度</span><input type="range" id="adj-personEv" min="-200" max="200" value="0"><output id="adj-personEv-v">0</output></label>
             <label class="slider"><span>背景亮度</span><input type="range" id="adj-bgEv" min="-200" max="200" value="0"><output id="adj-bgEv-v">0</output></label>
-            <p class="info" id="peopleInfo">膚色偏向參考圖：0% 時臉色保持自然膚色，越往右越接近調色給畫面的色調（例如參考圖偏青，臉也會跟着偏青）；100% 等於完全不保護膚色。效果大小取決於所選調色對膚色的改變：「風格」較溫和，「照搬」較明顯。膚色飽和度：只改變 AI 偵測到的皮膚，往右膚色更紅潤飽滿，往左更淡，背景和衣服不受影響（+100 約為彩度 ×1.5）。人物亮度和背景亮度用 AI 偵測人物，分開調亮或調暗，人物移動時會跟着走。需要 AI 辨識完成；畫面中沒有人物時不會有效果。快速預覽時膚色效果會在停下滑桿後才出現。膚色冷暖：往右臉色更暖（偏橙黃），往左更冷、更白淨；膚色色調：往左偏粉紅，往右偏黃。這兩項只改 AI 偵測到的皮膚，在膚色保護之後才套用，所以不會被膚色保護抵消。</p>
+            <p class="info" id="peopleInfo">膚色偏向參考圖：0% 臉色保持自然，越往右越跟隨調色。其他項目只改變人物或皮膚，背景不變。</p>
           </div>
         </details>
 
         <details class="cat" id="catAdv" data-group="simple">
           <summary>進階匹配<span class="cat-badge" id="advBadge" hidden>有建議</span></summary>
           <div class="cat-body">
-            <p class="info">較少用、針對個別情況的匹配：天空對天空、按遠近分層、指定顏色對應、漸層映射，以及參考色彩的細部設定。</p>
+            <p class="info">更細緻地像參考圖：天空對天空、遠近分開、指定顏色。</p>
             <h3>同類別匹配</h3>
             <label class="check"><input type="checkbox" id="cmOn"> 天空、植物、建築地面分別匹配參考圖</label>
             <label class="slider sub"><span>　強度</span><input type="range" id="cmAmt" min="0" max="150" value="80" disabled><output id="cmAmt-v">80%</output></label>
             <button type="button" id="cmSuggest" class="primary" hidden>建議開啟：按一下套用同類別匹配</button>
-            <p class="info" id="cmInfo">把背景分成天空、植物和建築地面（牆、路面、物件），各自往參考圖裏同一類的亮度、對比、色調和濃淡靠近：影片的天空對照參考圖的天空，樹對照樹，牆對照牆，而不是全部用整張參考圖的平均。天空用 AI 深度判斷（最遠處），第一次使用會下載 AI 深度模型（約 27 MB）；人物不受影響。</p>
+            <p class="info" id="cmInfo">影片的天空、樹木、建築各自變得像參考圖裏的同類。人物不變。第一次使用會下載 AI 模型（約 27 MB）。</p>
             <h3>依深度分層匹配</h3>
             <label class="check"><input type="checkbox" id="lmOn"> 背景按遠近分層匹配參考圖（遠景、近景）</label>
             <label class="slider sub"><span>　強度</span><input type="range" id="lmAmt" min="0" max="100" value="80" disabled><output id="lmAmt-v">80%</output></label>
             <label class="slider sub"><span>　背景飽和度</span><input type="range" id="lmSat" min="-100" max="50" value="0" disabled><output id="lmSat-v">0</output></label>
             <button type="button" id="lmSuggest" class="primary" hidden>建議開啟：按一下套用分層匹配</button>
-            <p class="info" id="lmInfo">整體調色是用整張參考圖的顏色；這裏用 AI 深度把背景分成近景和遠景，各自往參考圖同一層的亮度、對比、色調和濃淡靠近（例如參考圖遠處較亮、較朦朧）。人物不受影響（保持整體調色和膚色保護）。第一次使用會下載 AI 深度模型（約 27 MB）。</p>
+            <p class="info" id="lmInfo">遠景和近景各自變得像參考圖的遠景和近景。人物不變。第一次使用會下載 AI 模型（約 27 MB）。</p>
             <h3>點選對應顏色</h3>
             <canvas id="cpRef" class="cp-ref" width="320" height="180" aria-label="參考圖：點想要的顏色"></canvas>
             <div class="row"><button type="button" id="cpAdd" class="primary">新增一對顏色</button><button type="button" id="cpClear" disabled>全部清除</button></div>
             <div class="cp-list" id="cpList"></div>
             <label class="slider sub"><span>　影響範圍</span><input type="range" id="cpRange" min="0" max="100" value="50" disabled><output id="cpRange-v">50</output></label>
             <label class="slider sub"><span>　強度</span><input type="range" id="cpAmt" min="0" max="100" value="100" disabled><output id="cpAmt-v">100%</output></label>
-            <p class="info" id="cpInfo">自己指定哪裏要像參考圖：按「新增一對顏色」，先在上面的參考圖點想要的顏色（例如天空），再在預覽畫面點影片中對應的地方，影片那個顏色就會變成參考圖的顏色，相近的顏色一起柔和地跟着變。可以加最多 6 對。</p>
+            <p class="info" id="cpInfo">先點參考圖的顏色，再點影片對應的地方，那裏就會變成那個顏色。</p>
             <p class="info" id="suggestInfo">素材載入後會自動依參考圖設定下面的控制項。</p>
             <h3>漸層映射</h3>
             <label class="slider"><span>漸層映射</span><input type="range" id="adj-gradMap" min="0" max="100" value="0"><output id="adj-gradMap-v">0%</output></label>
             <canvas id="gradStrip" width="320" height="14" aria-label="參考圖的漸層（暗 → 亮）"></canvas>
-            <p class="info">像畫畫先定黑白關係再上色：保留畫面每個位置的明暗，把顏色往參考圖在同一亮度的顏色拉近（上面的色帶是參考圖由暗到亮的顏色）。能讓整個畫面的顏色更統一；太高時，同樣亮度的物件會變成同一種顏色。皮膚有膚色保護時不受影響。</p>
+            <p class="info">畫面顏色更統一，更接近參考圖的色彩。</p>
             <h3>參考色彩</h3>
             <label class="slider"><span>接近參考程度</span><input type="range" id="adj-match" min="0" max="100" value="50"><output id="adj-match-v">50%</output></label>
             <label class="slider"><span>參考色彩強度</span><input type="range" id="adj-strength" min="0" max="100" value="100"><output id="adj-strength-v">100%</output></label>
@@ -282,7 +282,7 @@
             <div class="tone-row"><span>陰影</span><input type="range" class="hue" id="adj-shadowHue" min="0" max="359" value="60" aria-label="陰影色相"><input type="range" id="adj-shadowAmt" min="0" max="100" value="0" aria-label="陰影色彩量"><output id="adj-shadowAmt-v">0</output></div>
             <div class="tone-row"><span>中間調</span><input type="range" class="hue" id="adj-midHue" min="0" max="359" value="60" aria-label="中間調色相"><input type="range" id="adj-midAmt" min="0" max="100" value="0" aria-label="中間調色彩量"><output id="adj-midAmt-v">0</output></div>
             <div class="tone-row"><span>亮部</span><input type="range" class="hue" id="adj-hiHue" min="0" max="359" value="100" aria-label="亮部色相"><input type="range" id="adj-hiAmt" min="0" max="100" value="0" aria-label="亮部色彩量"><output id="adj-hiAmt-v">0</output></div>
-            <p class="info">每一列：左邊選顏色，右邊調整加入的份量。例如亮部選黃色、份量 30，亮部就會偏黃。</p>
+            <p class="info">為暗部、中間調、亮部加上顏色。例：亮部選黃色，亮部就偏黃。</p>
             <div class="pro" id="proWheels"></div>
           </div>
         </details>
@@ -299,7 +299,7 @@
                 <button type="button" id="curveReset" class="small">重設此曲線</button>
               </div>
               <canvas id="curveCanvas" width="320" height="320" aria-label="曲線編輯：上下拖動五個控制點" tabindex="0"></canvas>
-              <p class="info">上下拖動 0%、25%、50%、75%、100% 五個控制點（橫向位置固定，這是調色引擎的曲線結構）。也可以先點一個控制點，再用鍵盤上下鍵微調。背景是目前畫面的亮度分佈。</p>
+              <p class="info">拖動控制點，調整暗部到亮部的明暗。</p>
             </div>
             <div class="pro" id="proCurves"></div>
             <div class="pro" id="proSat"></div>
@@ -309,7 +309,7 @@
         <details class="cat" id="catLocal" data-group="simple">
           <summary>局部調色及遮罩</summary>
           <div class="cat-body">
-            <p class="info">AI 遮罩（人物、皮膚、背景）與局部曝光在「光暗設定」裏確認和修改。</p>
+            <p class="info">人物、背景的局部明暗在「光暗設定」裏修改。</p>
             <div class="row"><button type="button" id="editIntent" disabled>編輯光暗設定與遮罩</button></div>
             <div class="pro" id="proLocal"></div>
           </div>
@@ -331,7 +331,7 @@
               <figure><canvas id="scopeRef" width="320" height="180"></canvas><figcaption>參考圖（中央 70%）</figcaption></figure>
             </div>
             <p class="info" id="scopeInfo"></p>
-            <p class="info">波形圖：橫向是畫面位置，縱向是亮度 0–100%；貼到 100% 的平線代表過曝，貼到 0% 代表死黑。RGB 分量圖：三者在亮部高低不同就是偏色。向量圖：離中心越遠越飽和；橙色線是膚色線。</p>
+            <p class="info">波形圖：貼頂是過曝，貼底是死黑。RGB 分量：三色高低不同即偏色。向量圖：越外越飽和，橙線是膚色線。</p>
           </div>
         </details>
 
@@ -354,17 +354,17 @@
             </div>
             <div id="blurTolRow" hidden>
               <label class="slider"><span>魔術棒容許度</span><input type="range" id="blurTol" min="2" max="60" value="12"><output id="blurTol-v">12</output></label>
-              <p class="info">在畫面上點一下，會選取和那一點顏色相近、而且相連的整片範圍（例如天空、牆身）。容許度越大，選到的顏色範圍越闊。</p>
+              <p class="info">點一下，選取顏色相近的一片範圍；容許度越大，範圍越闊。</p>
             </div>
             <div id="blurSizeRow" hidden>
               <label class="slider"><span>筆刷大小</span><input type="range" id="blurBrush" min="1" max="100" value="76"><output id="blurBrush-v">76</output></label>
               <label class="slider"><span>筆刷柔和度</span><input type="range" id="blurBrushSoft" min="0" max="100" value="0"><output id="blurBrushSoft-v">0</output></label>
-              <p class="info">筆刷柔和度：0 是清楚的邊；數值越大，筆刷外圍越模糊，像噴漆一樣慢慢淡出（橡皮擦也一樣）。用手指塗抹時，角落會出現放大鏡，顯示手指下面的位置。</p>
+              <p class="info">柔和度越大，筆刷邊緣越模糊。</p>
             </div>
             <label class="check"><input type="checkbox" id="blurInvert"> 反轉遮罩（模糊選取範圍以外的部分）</label>
             <label class="check"><input type="checkbox" id="blurShow" checked> 顯示遮罩（紅色斜線）：顯示時畫面暫時不模糊，方便檢查和擦除</label>
             <div class="row"><button type="button" id="blurClear">清除筆刷和套索</button></div>
-            <p class="info">選了工具後直接在左邊畫面上塗抹、圈選或點選。筆刷、套索和魔術棒會跟着鏡頭移動（以你塗抹的那一格畫面為準，自動追蹤平移、推近拉遠）；AI 背景每一格都會重新偵測。AI 只分辨「人」和「其他」，所以動物、物件也算背景；不想模糊的地方用橡皮擦或「套索移除」擦掉即可（也會擦掉 AI 選到的部分）。</p>
+            <p class="info">在左邊畫面上塗抹、圈選或點選要模糊的地方；選區會跟着鏡頭移動。</p>
             <h3>模糊效果</h3>
             <div class="seg-choice" role="radiogroup" aria-label="模糊效果">
               <label><input type="radio" name="blurType" value="gauss" checked> 高斯模糊</label>
@@ -373,10 +373,10 @@
             </div>
             <label class="slider"><span>模糊強度</span><input type="range" id="blurAmount" min="0" max="100" value="50"><output id="blurAmount-v">50</output></label>
             <label class="slider"><span>邊界柔和度</span><input type="range" id="blurFeather" min="0" max="100" value="4"><output id="blurFeather-v">4</output></label>
-            <p class="info">邊界柔和度：0 是清楚的分界，數值越大，清晰和模糊之間的過渡越闊、越柔和。</p>
+            <p class="info">越大，清晰和模糊之間的過渡越柔和。</p>
             <div id="blurDirRow" hidden>
               <label class="slider"><span>方向</span><input type="range" class="dir" id="blurAngle" min="0" max="359" value="0"><output id="blurAngle-v">0° →</output></label>
-              <p class="info">0° 向右、90° 向上、180° 向左、270° 向下，例如 45° 就是往右上斜。</p>
+              <p class="info">0° 向右、90° 向上、180° 向左、270° 向下。</p>
               <div class="row"><button type="button" id="blurDirBtn" aria-pressed="false">在畫面上拖動設定方向</button></div>
             </div>
             <div id="blurBokehRow" hidden>
@@ -384,7 +384,7 @@
               <label class="slider"><span>光斑數量</span><input type="range" id="blurBokehCount" min="0" max="100" value="50"><output id="blurBokehCount-v">50</output></label>
               <label class="slider"><span>光斑亮度</span><input type="range" id="blurBokehGlow" min="0" max="100" value="50"><output id="blurBokehGlow-v">50</output></label>
               <label class="slider"><span>光斑範圍</span><input type="range" id="blurBokehRange" min="0" max="100" value="50"><output id="blurBokehRange-v">50</output></label>
-              <p class="info">光斑亮度：亮點散開成光斑後有多亮（0 = 不加亮，光斑和其他地方一樣淡）。光斑範圍：多亮的地方才會變成光斑，數值越大，較暗的亮點也會變成光斑。光斑數量：有多少亮點變成光斑，50 是自動；向右較暗、但比四周亮的小亮點（例如樹葉間透出的光）也會變成光斑，向左只留下最亮的幾個，0 = 沒有光斑；大片的亮面（白牆、天空）不會因此變亮。光圈葉片：光斑的形狀，圓形或 5–9 片葉片的多邊形（像真實鏡頭收細光圈時的五角、六角形光斑）；模糊程度不變，只改形狀。</p>
+              <p class="info">光斑亮度：光斑有多亮。光斑範圍和數量：越大光斑越多。光圈葉片：光斑的形狀。</p>
             </div>
             <p class="info" id="blurInfo"></p>
             <h3>對焦（景深）</h3>
@@ -401,7 +401,7 @@
             <label class="slider sub"><span>　光斑數量</span><input type="range" id="dofCount" min="0" max="100" value="50" disabled><output id="dofCount-v">50</output></label>
             <label class="slider sub"><span>　光斑亮度</span><input type="range" id="dofGlow" min="0" max="100" value="50" disabled><output id="dofGlow-v">50</output></label>
             <label class="slider sub"><span>　光斑範圍</span><input type="range" id="dofRange" min="0" max="100" value="50" disabled><output id="dofRange-v">50</output></label>
-            <p class="info" id="dofInfo">按「選對焦點」，再在預覽畫面點一下要清楚的地方（例如人的臉）。第一次使用會下載 AI 深度模型（約 27 MB）。</p>
+            <p class="info" id="dofInfo">按「選對焦點」，再點畫面中要清楚的地方，其他地方按遠近變模糊。第一次使用會下載 AI 模型（約 27 MB）。</p>
             <h3>鏡頭邊緣模糊</h3>
             <label class="slider"><span>邊緣模糊</span><input type="range" id="adj-lensBlur" min="0" max="100" value="0"><output id="adj-lensBlur-v">0</output></label>
             <label class="slider sub"><span>　清楚範圍</span><input type="range" id="adj-lensBlurSize" min="0" max="100" value="40"><output id="adj-lensBlurSize-v">40</output></label>
@@ -411,7 +411,7 @@
               <label><input type="radio" name="lensBlurType" value="swirl"> 旋轉（舊鏡頭）</label>
             </div>
             <div class="row"><button type="button" id="lensPick">選清楚的中心</button><button type="button" id="lensCentre">回到畫面中央</button></div>
-            <p class="info" id="lensInfo">畫面中間保持清楚，四周向外拉扯或旋轉地模糊，像手持移動時用特殊鏡頭拍攝（燈光會拉成光線）。</p>
+            <p class="info" id="lensInfo">中間清楚，四周向外拉扯或旋轉地模糊。</p>
           </div>
         </details>
 
@@ -424,7 +424,7 @@
               <button type="button" data-haze="promist" title="亮部柔柔地發光、暗部保持深沉（黑柔焦濾鏡、電影畫面那種）">電影柔光</button>
               <button type="button" data-haze="off">關閉</button>
             </div>
-            <p class="info" id="hazePresetInfo">預設只會改這一區的柔光和朦朧設定，不會改顏色；套用後可以再用下面的滑桿微調。</p>
+            <p class="info" id="hazePresetInfo">一按就有朦朧效果，不改顏色。</p>
             <label class="slider"><span>柔光</span><input type="range" id="adj-glow" min="0" max="100" value="0"><output id="adj-glow-v">0</output></label>
             <label class="slider"><span>柔光範圍</span><input type="range" id="adj-glowRadius" min="0" max="100" value="50"><output id="adj-glowRadius-v">50</output></label>
             <label class="slider"><span>朦朧夢幻</span><input type="range" id="adj-haze" min="0" max="100" value="0"><output id="adj-haze-v">0</output></label>
@@ -446,7 +446,7 @@
               <canvas id="glowWheel" width="132" height="132" role="slider" tabindex="0" aria-label="光芒顏色色輪：方向是顏色，離中心越遠越濃"></canvas>
               <div class="glow-wheel-side">
                 <output id="glowWheel-v">原本的光色</output>
-                <p class="info">柔光和朦朧加上去的光的顏色：拖動色輪上的點，方向決定顏色，離中心越遠顏色越濃；中心是畫面原本的光色。</p>
+                <p class="info">選柔光和朦朧的光的顏色，越外越濃。</p>
                 <button type="button" class="reset" id="glowWheelReset" title="重設「光芒顏色」" aria-label="重設「光芒顏色」">↺</button>
               </div>
             </div>
@@ -455,24 +455,34 @@
             <h3>柔化與光暈（膠片）</h3>
             <label class="slider"><span>柔化</span><input type="range" id="adj-filmSoft" min="0" max="100" value="0"><output id="adj-filmSoft-v">0</output></label>
             <label class="slider"><span>光暈</span><input type="range" id="adj-halation" min="0" max="100" value="0"><output id="adj-halation-v">0</output></label>
-            <p class="info">柔化讓畫面不像數碼那麼銳利；光暈是亮部邊緣滲出的一圈橙紅色光。「膠片與鏡頭」的「自動匹配參考圖」也會設定這兩項。</p>
-            <p class="info">柔光只讓亮部向外擴散；朦朧夢幻是陽光下柔焦濾鏡的夢幻光感，由三部分組成，可以分開調：「柔化」讓細節變柔；「發光」讓亮部的光溢到較暗的周圍（例如白衣服的光溢到背景）；「光幕」用畫面本身光線的顏色把暗部提亮（陽光場景會是暖暖的，不是灰霧）。三項預設 50，0 是關掉該部分，100 是加倍。「霧的顏色取自參考圖」令光幕用參考圖空氣的顏色（例如清晨淡藍），而不是原片本身的光色（陽光下會是暖黃）。「背景霧更濃」用 AI 偵測人物：人物的霧變淡、背景的霧變濃，像遠處隔了更多空氣（只分人物和背景兩層，不是按真正的距離）。範圍越大光暈越闊。暗角正值壓暗四周、負值提亮四周。這幾項不受「整體調色強度」影響。</p>
+            <p class="info">柔化令畫面不那麼銳利；光暈是亮部邊緣的橙紅光。</p>
+            <p class="info">柔光：亮部柔柔發光。朦朧夢幻：像柔焦濾鏡的夢幻光感。背景霧更濃：人物清楚、背景更朦朧。暗角：正值四周變暗，負值變亮。</p>
           </div>
         </details>
 
         <details class="cat" id="catFilm" data-group="fx">
-          <summary>膠片與鏡頭（顆粒、色散、拖影）</summary>
+          <summary>膠片與鏡頭（8mm、顆粒、色散、拖影）</summary>
           <div class="cat-body">
             <h3>膠片模板</h3>
             <div class="row"><button type="button" id="filmAuto" class="primary">自動匹配參考圖</button><button type="button" id="filmOff">關閉</button></div>
-            <p class="info" id="filmInfo">按「自動匹配參考圖」：依參考圖有多「膠片」（暗部像蒙了一層霧、對比低）自動設定顆粒，以及「光與霧」裏的光暈和柔化；沒有參考圖時套用一般的膠片設定。之後可以用滑桿微調。</p>
+            <p class="info" id="filmInfo">按一下，加上像參考圖的膠片質感。</p>
             <label class="slider"><span>膠片顆粒</span><input type="range" id="adj-filmGrain" min="0" max="100" value="0"><output id="adj-filmGrain-v">0</output></label>
             <label class="slider"><span>顆粒大小</span><input type="range" id="adj-filmGrainSize" min="0" max="100" value="50"><output id="adj-filmGrainSize-v">50</output></label>
-            <p class="info">膠片顆粒每一格都不同（像真的膠片），中間調最明顯（光暈和柔化在「光與霧」）。這幾項不改變顏色，也不受「整體調色強度」影響。顏色部分（霧黑、偏冷）請用參考圖的自動調色和「跟隨參考圖」。</p>
+            <p class="info">加上像真膠片的顆粒，不改變顏色。</p>
+            <h3>8mm 效果</h3>
+            <div class="row"><button type="button" id="s8Apply" class="primary">套用 8mm</button><button type="button" id="s8Off">關閉</button></div>
+            <p class="info" id="s8Info">像 Super 8 攝錄機拍的舊片。「套用 8mm」一次設定全部，之後可逐項微調。</p>
+            <label class="slider"><span>8mm 調色</span><input type="range" id="adj-s8" min="0" max="100" value="0"><output id="adj-s8-v">0</output></label>
+            <label class="slider"><span>手持搖晃</span><input type="range" id="adj-s8Shake" min="0" max="100" value="0"><output id="adj-s8Shake-v">0</output></label>
+            <label class="slider"><span>顏色變化</span><input type="range" id="adj-s8Color" min="0" max="100" value="0"><output id="adj-s8Color-v">0</output></label>
+            <label class="slider"><span>污漬</span><input type="range" id="adj-s8Dirt" min="0" max="100" value="0"><output id="adj-s8Dirt-v">0</output></label>
+            <label class="slider"><span>光線變化</span><input type="range" id="adj-s8Flicker" min="0" max="100" value="0"><output id="adj-s8Flicker-v">0</output></label>
+            <label class="check"><input type="checkbox" id="s8Frame"> 片框（黑邊、齒孔，像掃描的 Super 8 膠片）</label>
+            <p class="info">8mm 調色：顏色更濃、更有舊片味。手持搖晃：輕微晃動。顏色變化：邊緣顏色不停變。污漬：塵點和毛髮。光線變化：忽明忽暗。片框：黑邊和齒孔。動態效果要播放或匯出才看到。</p>
             <h3>色散（RGB 分離）</h3>
             <label class="slider"><span>色散</span><input type="range" id="adj-fringe" min="0" max="100" value="0"><output id="adj-fringe-v">0</output></label>
             <label class="slider sub"><span>　只在失焦處</span><input type="range" id="adj-fringeFocus" min="0" max="100" value="100"><output id="adj-fringeFocus-v">100</output></label>
-            <p class="info">像鏡頭的色差：邊緣出現紅／青色的分離，越近畫面四周越明顯。「只在失焦處」100 時只加在對焦以外（模糊）的地方，清楚的主體保持乾淨；0 時整個畫面都有，像普通鏡頭。</p>
+            <p class="info">邊緣出現紅／青色分離，像舊鏡頭。「只在失焦處」100 時清楚的主體保持乾淨。</p>
             <h3>抽格拖影（慢快門）</h3>
             <label class="slider"><span>拖影</span><input type="range" id="adj-stepTrail" min="0" max="100" value="0"><output id="adj-stepTrail-v">0</output></label>
             <div class="seg-choice" role="radiogroup" aria-label="抽格">
@@ -482,7 +492,7 @@
               <label><input type="radio" name="stepHold" value="3"> 每 3 格</label>
               <label><input type="radio" name="stepHold" value="4"> 每 4 格</label>
             </div>
-            <p class="info" id="stepInfo">像王家衛電影的慢快門加抽格：動的東西留下拖影，畫面每幾格才更新一次，有一頓一頓的節奏。需要連續的畫面，所以只在「播放」預覽和匯出的影片看到，停在一格時不會顯示。</p>
+            <p class="info" id="stepInfo">動的東西留下拖影，畫面一頓一頓。要播放或匯出才看到。</p>
           </div>
         </details>
 
@@ -492,24 +502,24 @@
           <div class="cat-body">
             <label class="preset-name"><span>名稱</span><input type="text" id="presetName" maxlength="40" placeholder="例如：日系淡藍"></label>
             <div class="row"><button type="button" id="presetSave" class="primary">儲存設定檔</button><button type="button" id="presetLoad">載入設定檔</button><input type="file" id="presetInput" class="sr-only"></div>
-            <p class="info" id="presetInfo">把現在的色調和效果存成一個 .preset 檔；下次載入就能把同一個色調和效果套用到其他影片或照片，不需要原本的參考圖。對焦點、背景模糊選區和分層／同類別匹配只適用於原本的影片，不會保存。</p>
+            <p class="info" id="presetInfo">把色調和效果存成檔案，之後可套用到其他影片或照片。</p>
           </div>
         </details>
 
         <details class="cat" id="catExport" data-group="out">
           <summary>匯出設定</summary>
           <div class="cat-body">
-            <h3 id="exportKindTitle">影片</h3>
-            <p class="info" id="exportVideoInfo">MP4（H.264），長邊最多 1280 像素；原片的 AAC 音軌會原樣保留，不重新編碼。按下方「匯出影片」：調整有改動時會先匹配顏色和效果，完成後下載；已是最新結果則直接下載。</p>
-            <p class="info" id="exportPhotoInfo" hidden>JPEG（品質 95%），長邊最多 4096 像素，比這更大的照片會等比例縮小。多張照片時，「匯出全部照片」會打包成一個 ZIP；也可以在結果檢視上方按「下載這張」單獨下載。所有照片使用同一組調色設定。</p>
+            <h3><span id="exportKindTitle">影片</span></h3>
+            <p class="info" id="exportVideoInfo">MP4，長邊最多 1280 像素，保留原片聲音。</p>
+            <p class="info" id="exportPhotoInfo" hidden>JPEG，長邊最多 4096 像素；多張照片會打包成 ZIP。</p>
             <div class="row"><button type="button" id="reprocess" disabled>以目前設定重新處理</button></div>
             <p class="info" id="resultInfo"></p>
             <h3>顯示卡測試</h3>
             <div class="row"><button type="button" id="gpuBench">測試這部裝置的顯示卡</button></div>
-            <p class="info" id="gpuInfo">用目前的調色，在代表影格上比較處理器和顯示卡（GPU）的速度，以及兩者結果的差異（720p 和 4K）。只是測試，不會改變處理方式。</p>
+            <p class="info" id="gpuInfo">測試這部裝置處理得多快（不影響結果）。</p>
             <h3>LUT</h3>
             <div class="row"><button type="button" id="exportCube">匯出 .cube LUT</button></div>
-            <p class="info" id="cubeInfo">匯出的 LUT 包含全畫面調色（可在 DaVinci Resolve、剪映等軟體套用）；局部調色、膚色保護、柔光與暗角取決於畫面位置，不在 LUT 內。</p>
+            <p class="info" id="cubeInfo">匯出整體色調，可在其他剪輯軟體使用；局部效果不包括在內。</p>
           </div>
         </details>
       </div>
@@ -587,7 +597,7 @@
           <label><input type="radio" name="mode" value="darken"> 變暗</label>
           <label><input type="radio" name="mode" value="mixed"> 不同區域分別變亮或變暗</label>
           <label><input type="radio" name="mode" value="preserve"> 保留原始光暗，只匹配參考色彩</label>
-          <p class="info" id="autoNote">自動：依參考圖量化的黑白位、對比、飽和度和偏色自動設定，不需要選區。之後仍可在「色彩與明暗微調」修改。</p>
+          <p class="info" id="autoNote">明暗和顏色自動變得像參考圖。</p>
           <label class="check" id="claudeOpt" hidden><input type="checkbox" id="useClaude" checked> 確認後讓 Claude 看參考圖和影格，自動再微調（使用你自己的 Claude 用量）</label>
         </fieldset>
         <fieldset id="selectionSet">
@@ -600,7 +610,7 @@
           <legend>調整強度</legend>
           <input type="range" id="strength" min="0" max="100" value="60">
           <span id="strengthVal">60%</span>
-          <p class="info">100% = 曝光 ±1 檔；60% ≈ ±0.6 檔。高光會柔和壓縮，避免死白。</p>
+          <p class="info">越高，變亮或變暗越明顯；亮部不會死白。</p>
         </fieldset>
         <fieldset id="regionSet">
           <legend>區域 <span id="aiStatus" class="info"></span></legend>
